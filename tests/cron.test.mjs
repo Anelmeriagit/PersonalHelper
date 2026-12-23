@@ -189,7 +189,7 @@ test('лимит скорости: 10 отправок растянуты по �
   assert.ok(at.at(-1) - at[0] >= 250, 'разброс ' + (at.at(-1) - at[0]) + ' мс');
 });
 
-test('бюджет времени: когда 24 с вышло, остальные аккаунты не берутся (left), повторный запуск их доставляет', async (t) => {
+test('бюджет времени: после 22 с новые аккаунты не берутся (left), взятые не отправляют (late), повторный запуск доставляет всё', async (t) => {
   const clock = fakeClock(t);
   let jump = true;
   const calls = mockTg(t, () => { if (jump) { clock.advance(25_000); jump = false; } return null; });
@@ -197,10 +197,10 @@ test('бюджет времени: когда 24 с вышло, остальны
   const r1 = await run();
   assert.equal(r1.statusCode, 502);
   assert.equal(r1.body.left, 2, 'из 10 аккаунтов 8 взяты в работу сразу, 2 не дождались');
-  assert.equal(r1.body.sent, 8);
+  assert.deepEqual([r1.body.sent, r1.body.late], [1, 7], 'ушла только начатая до срока отправка');
   const r2 = await run();
   assert.equal(r2.statusCode, 200);
-  assert.equal(r2.body.sent, 2);
+  assert.equal(r2.body.sent, 9);
   assert.equal(new Set(sent(calls).map((c) => c.body.text)).size, 10, 'каждому по одному разу');
   assert.equal(sent(calls).length, 10);
 });
@@ -394,4 +394,34 @@ test('расход команд: запуск без задач — пульс, 
   assert.ok(log.length <= 6, log.join(' | '));
   assert.ok(log[0].startsWith('GET cron:hb') && log.includes('EVAL cron:lock') && log.includes('ZRANGEBYSCORE dueq'), log.join(' | '));
   assert.ok(!log.some((c) => /tgs|rem:|pair:|tg:/.test(c)), 'без задач ни одного обращения к аккаунтам: ' + log.join(' | '));
+});
+
+// Лимит функции 30 с: что не успело уйти, не должно остаться помеченным отправленным.
+const marks = async (id) => (await rem.readRem(id)).rem.custom.map((it) => it.sent);
+
+test('время вышло посреди аккаунта: новые отправки не начинаются, отметки сняты, следующий запуск дошлёт', async (t) => {
+  const clock = fakeClock(t);
+  let slow = true;
+  const calls = mockTg(t, () => { if (slow) clock.advance(9000); });
+  const a = await mkUser('anna');
+  for (let i = 1; i <= 5; i++) await addCustom(a, 'дело ' + i);
+  const r = await run();
+  assert.equal(sent(calls).length, 3, 'четвёртая отправка началась бы на 27-й секунде');
+  assert.deepEqual([r.statusCode, r.body.sent, r.body.late, r.body.failed], [502, 3, 2, 0]);
+  assert.deepEqual(await marks(a), [true, true, true, false, false]);
+  slow = false;
+  const r2 = await run();
+  assert.deepEqual([r2.statusCode, r2.body.sent, r2.body.late], [200, 2, undefined]);
+  assert.deepEqual(sent(calls).map((c) => c.body.text).sort(), [1, 2, 3, 4, 5].map((i) => '🔔 дело ' + i));
+});
+
+test('на повтор запроса к Telegram времени нет: повтора нет, отметка снята', async (t) => {
+  const clock = fakeClock(t);
+  const calls = mockTg(t, () => { clock.advance(27500); return { status: 500, body: { ok: false, description: 'Internal Server Error' } }; });
+  const a = await mkUser('anna');
+  await addCustom(a, 'дело');
+  const r = await run();
+  assert.equal(sent(calls).length, 1);
+  assert.deepEqual([r.statusCode, r.body.sent, r.body.failed], [502, 0, 1]);
+  assert.deepEqual(await marks(a), [false]);
 });

@@ -215,38 +215,41 @@ export async function botUsername() {
 }
 
 // Запрос к Telegram: таймаут 10 с, повтор при сетевой ошибке, 429 (с учётом retry_after) и 5xx.
-export async function tg(method, payload, { retries = 2 } = {}) {
+// until (мс по Date.now) — крайний срок: таймаут запроса не выходит за него, повтор не начинается, если на паузу и ещё секунду времени нет.
+export async function tg(method, payload, { retries = 2, until = Infinity } = {}) {
   if (!token()) throw new Error('Не задан TELEGRAM_BOT_TOKEN');
   let last;
+  const again = (attempt, wait) => attempt < retries && Date.now() + wait + 1000 < until;
   for (let attempt = 0; attempt <= retries; attempt++) {
     try {
       const r = await fetch(`https://api.telegram.org/bot${token()}/${method}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload || {}),
-        signal: AbortSignal.timeout(10000),
+        signal: AbortSignal.timeout(Math.max(1, Math.floor(Math.min(10000, until - Date.now())))),
       });
       const j = await r.json().catch(() => ({}));
       if (j.ok) return j.result;
       const err = new Error(j.description || 'telegram ' + r.status);
       err.api = true;
       last = err;
-      if ((r.status === 429 || r.status >= 500) && attempt < retries) {
-        await sleep(Math.min(((j.parameters && j.parameters.retry_after) || attempt + 1) * 1000, 5000));
+      const wait = Math.min(((j.parameters && j.parameters.retry_after) || attempt + 1) * 1000, 5000);
+      if ((r.status === 429 || r.status >= 500) && again(attempt, wait)) {
+        await sleep(wait);
         continue;
       }
       throw err;
     } catch (e) {
       if (e.api) throw e;
       last = e;
-      if (attempt < retries) { await sleep(1000 * (attempt + 1)); continue; }
+      if (again(attempt, 1000 * (attempt + 1))) { await sleep(1000 * (attempt + 1)); continue; }
       throw e;
     }
   }
   throw last;
 }
 
-export const sendCustom = (chat, text) => tg('sendMessage', { chat_id: chat, text: '🔔 ' + text });
+export const sendCustom = (chat, text, opts) => tg('sendMessage', { chat_id: chat, text: '🔔 ' + text }, opts);
 
 export function safeEq(a, b) {
   const x = Buffer.from(String(a)), y = Buffer.from(String(b));

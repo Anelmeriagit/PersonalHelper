@@ -11,6 +11,8 @@
 // суточный вызов Vercel не должен пропускать перестройку, когда основной жив).
 // Лимиты: общий поток Telegram около 30 сообщений в секунду (шлём не чаще 20), maxDuration функции 30 с (укладываемся в BUDGET_MS).
 // Отметка «отправлено» ставится до отправки (planRem), поэтому повторный запуск не дублирует; не успевшие аккаунты (left) и сбои добираются повторным вызовом.
+// Время вышло посреди аккаунта: новые отправки после BUDGET_MS не начинаются, отметки с неотправленного снимаются (late в ответе, код 502). Начатая отправка
+// ограничена по времени (Telegram — SEND_END_MS, пуш — 5 с, идут одновременно), чтобы функция не упёрлась в maxDuration с поставленными отметками.
 // Общие напоминания (shr:<id>:<id>): у каждого аккаунта своя галочка и своя отметка отправки, поэтому каждый аккаунт пары при своём обходе забирает только свою сторону
 // и получает сообщение в свой Telegram; без привязки Telegram ничего не помечается (отметка стороны остаётся пустой).
 // Копия: после рассылки, на оставшееся время (всего 30 с), в оба слота: backupIfDue делает новую копию, только если последней полной больше 7 суток (DUE_GAP_MS),
@@ -28,7 +30,8 @@ import { cmd, key, lock, unlock, del } from './_db.js';
 import { getSubs, pushAll } from './_push.js';
 import { backupReady, backupStatus, backupIfDue, runBackup, DUE_GAP_MS } from './_backup.js';
 
-const BUDGET_MS = 24000; // из 30 с maxDuration: запас на последнюю отправку и ответ
+const BUDGET_MS = 22000; // позже этого новые отправки не начинаются: из 30 с maxDuration остаётся запас на начатую отправку, снятие отметок и ответ
+const SEND_END_MS = 27000; // к этому времени запрос к Telegram (с повторами) должен закончиться
 const GAP_MS = 50; // между любыми двумя отправками
 const WORKERS = 8; // аккаунтов читается параллельно (запросы к Redis), отправки идут общей очередью
 const TOTAL_MS = 30000; // maxDuration из vercel.json
@@ -103,7 +106,7 @@ async function backupInfo() {
 // Лишние команды Redis: пояс аккаунта (GET acc:<id>, один раз за запуск на аккаунт); у не соединённого аккаунта ещё одна (GET pair:<id> в partnerAcc), у соединённого ещё три на проверку пары и одна на чтение общей записи.
 // Личный член индекса уточняется здесь же (счёт w.s был прочитан вместе со списком): dueSet не тронет его, если запись успели изменить. Член пары уточняется после всех аккаунтов (settlePair).
 const clone = (o) => JSON.parse(JSON.stringify(o));
-async function one(id, nowFor, tzFor, slot, dry, turn, w) {
+async function one(id, nowFor, tzFor, slot, dry, turn, w, t0) {
   const tz = await tzFor(id), now = nowFor(tz); // «сейчас» этого аккаунта по его поясу
   let rem = null, plan = [];
   if (w.own) { rem = (await readRem(id)).rem; plan = planRem(clone(rem), now, slot); } // пробный расчёт на копии: ничего не меняет
@@ -120,19 +123,22 @@ async function one(id, nowFor, tzFor, slot, dry, turn, w) {
   if (plan.length) await mutateRem(id, (r) => { claims = planRem(r, now, slot); }, { due: false });
   if (splan.length) await mutateShr(id, pr.id, (r, me) => { sclaims = planShr(r, now, slot, me); }, { due: false });
   const fails = [], sfails = [];
-  let n = 0, blocked = 0, pushed = 0;
+  let n = 0, blocked = 0, pushed = 0, late = 0;
   for (const c of claims.concat(sclaims)) {
     let ok = false, retry = false;
-    if (tg) {
-      await turn();
-      try { await sendCustom(link.chat, c.text); ok = true; }
-      catch (e) {
-        if (DEAD.test(String(e && e.message))) blocked++; // отметка остаётся: после блокировки повтор не нужен
-        else { retry = true; console.error('send failed', short(id), e && e.message); }
-      }
+    if (tg) await turn();
+    if (Date.now() > t0 + BUDGET_MS) { late++; (c.shared ? sfails : fails).push(c); continue; } // не начинаем: отметка снимется ниже
+    // Оба канала одновременно: по очереди зависший Telegram и зависшая служба пушей вместе не уложились бы в лимит функции.
+    const [sent, p] = await Promise.all([
+      tg ? sendCustom(link.chat, c.text, { until: t0 + SEND_END_MS }).then(() => null, (e) => e) : undefined,
+      subs.length ? pushAll(id, subs, c.text) : null, // отмершие подписки pushAll убирает из subs
+    ]);
+    if (sent === null) ok = true;
+    else if (sent !== undefined) {
+      if (DEAD.test(String(sent && sent.message))) blocked++; // отметка остаётся: после блокировки повтор не нужен
+      else { retry = true; console.error('send failed', short(id), sent && sent.message); }
     }
-    if (subs.length) {
-      const p = await pushAll(id, subs, c.text); // отмершие подписки pushAll убирает из subs
+    if (p) {
       pushed += p.ok;
       if (p.ok) ok = true; else if (p.fail) retry = true;
     }
@@ -146,7 +152,7 @@ async function one(id, nowFor, tzFor, slot, dry, turn, w) {
     try { await mutateShr(id, pr.id, (r, me) => { unclaimShr(r, sfails, me); }, { tzs: sideTzs(id, pr.id, tz, tzOf(pr.acc)) }); } catch (e) { console.error('unclaim shared failed', short(id), e && e.message); }
   }
   await settle(w.own ? (await readRem(id)).rem : null);
-  return { n, failed: fails.length + sfails.length, blocked, pushed };
+  return { n, failed: fails.length + sfails.length - late, blocked, pushed, late };
 }
 
 // Член-пара индекса после обработки: счёт по свежей общей записи и только по сторонам с привязанным Telegram (у стороны без привязки ничего не отправить,
@@ -244,8 +250,8 @@ export default async function handler(req, res) {
           const k = next++;
           if (k >= ids.length) return;
           try {
-            const r = await one(ids[k], nowFor, tzFor, slot, dry, turn, want.get(ids[k]));
-            st.sent += r.n; if (r.pushed) st.pushed = (st.pushed || 0) + r.pushed; st.failed += r.failed; st.blocked += r.blocked; if (r.nolink) st.nolink++;
+            const r = await one(ids[k], nowFor, tzFor, slot, dry, turn, want.get(ids[k]), t0);
+            st.sent += r.n; if (r.pushed) st.pushed = (st.pushed || 0) + r.pushed; st.failed += r.failed; st.blocked += r.blocked; if (r.nolink) st.nolink++; if (r.late) st.late = (st.late || 0) + r.late;
           } catch (e) { st.errors++; console.error('account failed', short(ids[k]), e && e.message); }
         }
       };
@@ -262,7 +268,7 @@ export default async function handler(req, res) {
       const backup = await backupStep(t0, false);
       // Последний запуск дня (час 23) не успел дописать копию: следующая попытка только завтра утром, поэтому 502. Раньше её доделает следующий запуск.
       const backupBad = backup.state === 'error' || (backup.state === 'partial' && ref.hour >= LAST_HOUR);
-      return res.status(st.failed || st.errors || left || backupBad || rbBad ? 502 : 200).json({ ...when, ...info, ...extra, ...st, left, backup });
+      return res.status(st.failed || st.errors || st.late || left || backupBad || rbBad ? 502 : 200).json({ ...when, ...info, ...extra, ...st, left, backup });
     } finally {
       if (token) await unlock(lk, token).catch((e) => console.error('unlock failed', e && e.message));
     }
