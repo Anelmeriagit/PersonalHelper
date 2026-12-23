@@ -3,7 +3,7 @@
 //   POST   → { url, ttl }: новая одноразовая ссылка https://t.me/<бот>?start=<токен> (прежняя гаснет)
 //   DELETE → { linked: false }: отвязать (идемпотентно)
 // Саму привязку выполняет api/telegram.js, когда человек нажимает «Запустить» по ссылке.
-import { session } from './_lib.js';
+import { session, gone } from './_lib.js';
 import { dbReady, key, hit } from './_db.js';
 import { createLinkToken, getLink, unlinkTelegram } from './_acc.js';
 import { botUsername } from './_bot.js';
@@ -23,6 +23,7 @@ export default async function handler(req, res) {
   if (!dbReady()) return res.status(503).json({ error: 'Сервер не настроен' });
   try {
     if (req.method === 'GET') return res.status(200).json(await status(user));
+    if (await gone(res, user)) return;
     if (req.method === 'DELETE') { await unlinkTelegram(user); return res.status(200).json({ linked: false }); }
     if (await hit(key('rl', 'tgl', user), WIN) > MAX) return res.status(429).json({ error: 'Слишком часто. Подождите несколько минут.' });
     const name = await botUsername();

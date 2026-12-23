@@ -80,12 +80,12 @@ test('PUT /api/data: новый месяц принимается в окне в
   }
 });
 
-test('PUT /api/data не читает запись аккаунта (расход команд прежний)', async (t) => {
+test('PUT /api/data читает запись аккаунта один раз (проверка, что аккаунт не удалён)', async (t) => {
   pin(t, '2026-10-15T10:00:00Z');
   const id = await mkAccount(acc, 'cmds');
   __cmdLog(true);
   assert.equal((await call(data, 'PUT', id, { parts: { '2026-10': { base: 0, value: [] } } })).statusCode, 200);
-  assert.ok(!__cmdLog().some((c) => /^GET acc:/.test(c)), __cmdLog().join(' | '));
+  assert.equal(__cmdLog().filter((c) => /^GET acc:/.test(c)).length, 1, __cmdLog().join(' | '));
 });
 
 /* ---------- бот: месяц по поясу аккаунта ---------- */
@@ -198,7 +198,7 @@ test('retimeRows: `at` тот же, ч:мин по новому поясу; бе
   assert.deepEqual(agentMod.retimeRows(ber, BER, MSK, now).map((r) => [r.h, r.m, r.at]), [[10, 0, at], [null, null, null], [15, 30, utc('2026-10-14T12:30:00Z')]], 'обратно — исходное');
 });
 
-test('PUT агента: `at` по поясу аккаунта; перестановка без смены времени аккаунт не читает', async (t) => {
+test('PUT агента: `at` по поясу аккаунта; на каждый PUT аккаунт читается один раз', async (t) => {
   pin(t, '2026-10-14T09:00:00Z'); // Москва 12:00, Берлин 11:00
   const m = await mkAccount(acc, 'agm'), b = await mkAccount(acc, 'agb');
   await acc.setTz(b, BER);
@@ -210,7 +210,7 @@ test('PUT агента: `at` по поясу аккаунта; перестан�
   const re = await putAgent(b, [rb.body.rows[1], rb.body.rows[0]]); // перестановка
   assert.equal(re.statusCode, 200);
   assert.equal(re.body.rows[1].at, utc('2026-10-14T11:00:00Z'), '`at` не двигается');
-  assert.ok(!__cmdLog().some((c) => /^GET acc:/.test(c)), __cmdLog().join(' | '));
+  assert.equal(__cmdLog().filter((c) => /^GET acc:/.test(c)).length, 1, __cmdLog().join(' | '));
   __cmdLog(true);
   await putAgent(b, [{ ...rb.body.rows[0], m: 10 }]); // время изменилось: нужен пояс
   assert.equal(__cmdLog().filter((c) => /^GET acc:/.test(c)).length, 1);

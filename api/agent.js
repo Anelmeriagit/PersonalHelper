@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { session, renewCookie, readRec, writeRec, isPrecond } from './_lib.js';
+import { session, renewCookie, signedOut, readRec, writeRec, isPrecond } from './_lib.js';
 import { DEFAULT_TZ, nowIn, zonedToMs, tzOf } from './_tz.js';
 import { getAcc } from './_acc.js';
 
@@ -66,12 +66,6 @@ export function withAt(rows, prev, now = Date.now(), tz = DEFAULT_TZ) {
   });
 }
 
-// Нужен ли пояс для withAt: есть строка с ч:мин, у которой `at` придётся считать заново (PUT без смены времени, например перестановка или смена названия, аккаунт не читает).
-const needsTz = (rows, prev) => {
-  const old = new Map(prev.map((r) => [r.id, r]));
-  return rows.some((r) => { const o = old.get(r.id); return r.h !== null && r.m !== null && !(o && o.h === r.h && o.m === r.m && o.at); });
-};
-
 // Смена пояса аккаунта: `at` остаётся тем же моментом, ч:мин строк пересчитываются из него по часам нового пояса. Строка с ч:мин, но без `at` (старая запись,
 // клиент ещё не открывал страницу): сначала `at` по старому поясу, чтобы время не «поехало». Минуты на сетке 10 минут (cleanRows): у поясов со смещением
 // вроде +05:45 (Катманду) минута округляется вниз до сетки, а `at` остаётся точным (его и показывает/ждёт сайт; withAt не трогает `at`, пока ч:мин не менялись).
@@ -115,6 +109,8 @@ export default async function handler(req, res) {
   if (c) res.setHeader('Set-Cookie', c);
   try {
     if (req.method === 'GET') return res.status(200).json({ rows: (await readRows(user)).rows });
+    const acc = await getAcc(user); // аккаунт удалён — писать нечего; он же даёт пояс для `at`
+    if (!acc) return signedOut(res);
     let b = req.body;
     if (typeof b === 'string') { try { b = JSON.parse(b); } catch { b = null; } }
     if (!b || !Array.isArray(b.rows)) return res.status(400).json({ error: 'bad request' });
@@ -123,8 +119,7 @@ export default async function handler(req, res) {
     // Последняя запись побеждает, но проходит через проверку версии: если запись пришла между чтением и записью, читаем заново.
     for (let attempt = 0; attempt < 4; attempt++) {
       const { rows: prev, etag } = await readRows(user);
-      // Пояс аккаунта читается только если `at` нужно считать заново (+1 команда); иначе PUT стоит столько же, сколько раньше.
-      const rows = withAt(incoming, prev, Date.now(), needsTz(incoming, prev) ? tzOf(await getAcc(user)) : DEFAULT_TZ);
+      const rows = withAt(incoming, prev, Date.now(), tzOf(acc));
       try {
         await writeRec(KIND, user, { rows }, etag);
         return res.status(200).json({ rows });

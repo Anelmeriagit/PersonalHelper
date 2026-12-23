@@ -118,7 +118,8 @@ function googleBack(){var m=/[?&]gerr=([^&#]*)/.exec(location.search);if(!m)retu
 /* соединение аккаунтов по ссылке /?join=<токен> (сервер: notes/account.md): адрес сразу очищается, токен ждёт в localStorage (`pj`, сутки, как сама ссылка),
    чтобы пережить вход через Google; соединяет запрос pair-join, как только есть аккаунт. Текст ошибок приходит с сервера. */
 var PJ='pj',PJ_AGE=24*60*60*1000,PJ_RE=/^[A-Za-z0-9_-]{22}$/;
-var PJ_GUEST='Чтобы соединить аккаунты, войдите через Google. Ссылка сохранена на сутки: после входа аккаунты соединятся сами.';
+var PJ_GUEST='Чтобы соединить аккаунты, войдите через Google. Ссылка сохранена на сутки: после входа сайт спросит, соединять ли аккаунты.';
+var PJ_ASK='Соединить аккаунты по ссылке? Приславший её увидит ваш кэшбэк, сможет ставить вам общие напоминания, а сети Wi-Fi вместе с паролями станут общими. Соглашайтесь, только если знаете, кто прислал ссылку.';
 var joinAsked=false;
 function dropParam(n){var q=location.search.replace(/^\?/,'').split('&').filter(function(p){return p&&p.split('=')[0]!==n}).join('&');
   history.replaceState(null,'',location.pathname+(q?'?'+q:'')+location.hash)}
@@ -129,6 +130,9 @@ function joinToken(){try{var d=JSON.parse(ls(PJ));return d&&typeof d.t==='string
 function whenFree(fn){var d=$('dlg');if(!d.open){fn();return}d.addEventListener('close',function h(){d.removeEventListener('close',h);fn()})}
 function joinTry(){var t=joinToken();if(!t){ldel(PJ);return}
   if(!S.acct){if(!joinAsked){joinAsked=true;whenFree(function(){dlgAlert(PJ_GUEST)})}return}
+  /* ссылку мог прислать кто угодно: без согласия не соединяем; отказ выбрасывает токен */
+  whenFree(function(){dlgConfirm(PJ_ASK).then(function(ok){if(!ok){ldel(PJ);return}if(S.acct)joinSend(t)})})}
+function joinSend(t){
   net('POST','/api/auth',{action:'pair-join',token:t}).then(function(r){return r.json().catch(function(){return{}}).then(function(j){
     if(r.status===401)return;
     if(r.status===429){whenFree(function(){dlgAlert(j.error||'Слишком часто. Попробуйте позже.')});return}

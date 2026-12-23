@@ -2,7 +2,7 @@
 //   GET    → { key, endpoints }: публичный ключ VAPID ('' = пуши не настроены) и адреса подписанных устройств этого аккаунта
 //   POST   { subscription } → то же: подписать устройство; { test: true } → { ok, fail }: проверочное уведомление
 //   DELETE { endpoint } → то же: отписать устройство
-import { session } from './_lib.js';
+import { session, gone } from './_lib.js';
 import { dbReady, key, hit } from './_db.js';
 import { pushReady, publicKey, cleanSub, readSubs, addSub, removeSub, pushAll } from './_push.js';
 import { reindexAccount } from './_reindex.js';
@@ -20,6 +20,7 @@ export default async function handler(req, res) {
   if (!pushReady()) return req.method === 'GET' ? res.status(200).json(view([])) : res.status(503).json({ error: 'Уведомления не настроены' });
   try {
     if (req.method === 'GET') return res.status(200).json(view((await readSubs(user)).subs));
+    if (await gone(res, user)) return;
     if (!String(req.headers['content-type'] || '').startsWith('application/json')) return res.status(415).json({ error: 'json' });
     const body = req.body || {};
     if (req.method === 'DELETE') {

@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { session } from './_lib.js';
+import { session, signedOut } from './_lib.js';
 import { EVERY, RECURRING_MAX, SLOT_MIN, MAX_TEXT, minOf, validDate, cleanText, own, idOk, lastDay, target, whenErr, newShrRec, cleanDays, firstOfDays, addDays } from './_rem.js';
 
 // Повторяющиеся напоминания аккаунта из сессии. Данные: rem:<id> (см. _rem.js).
@@ -25,6 +25,7 @@ export default async function handler(req, res) {
       if (!idOk(id)) return res.status(400).json({ error: 'bad request' });
       const T = await target(uid, !!req.query && req.query.shared === '1');
       if (!T) return res.status(409).json({ error: 'nopair' });
+      if (T.gone) return signedOut(res);
       const r = await T.mut((s) => { s.recurring = s.recurring.filter((it) => it.id !== id); });
       return res.status(200).json(await T.out(r));
     }
@@ -36,6 +37,7 @@ export default async function handler(req, res) {
     b = b && typeof b === 'object' ? b : {};
     const T = await target(uid, b.shared === true);
     if (!T) return res.status(409).json({ error: 'nopair' });
+    if (T.gone) return signedOut(res);
     const out = async (r) => res.status(200).json(await T.out(r));
 
     if (req.method === 'POST') {

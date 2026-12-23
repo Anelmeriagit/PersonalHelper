@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { key, getDoc, putDoc, del } from './_db.js';
-import { ID_RE } from './_acc.js';
+import { ID_RE, getAcc } from './_acc.js';
 import { nowIn } from './_tz.js';
 
 export const BANKS = ['otp', 'alfa', 'vtb', 'halva', 'sber', 'tbank', 'yandex', 'gazprom', 'ozon', 'raif', 'mts', 'otkritie', 'psb'];
@@ -41,6 +41,18 @@ export function session(req) { const d = parseSession(req); return d ? d.u : nul
 export function renewCookie(req) {
   const d = parseSession(req);
   return d && Date.now() - (d.i || 0) > 7 * 864e5 ? makeCookie(d.u) : null;
+}
+
+// Cookie подписана и живёт до 30 дней, поэтому после удаления аккаунта она ещё действует на других устройствах. Перед записью проверяем, что
+// аккаунт есть: нет — 401, cookie снимается, ничего не пишется (+1 команда Redis). → true, если ответ уже отправлен.
+export async function gone(res, user) {
+  if (await getAcc(user)) return false;
+  signedOut(res);
+  return true;
+}
+export function signedOut(res) {
+  res.setHeader('Set-Cookie', clearCookie);
+  return res.status(401).json({ error: 'auth' });
 }
 
 // Серверная проверка: в хранилище попадают только допустимые значения.

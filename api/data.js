@@ -1,4 +1,4 @@
-import { session, renewCookie, loadDoc, writeDoc, clean, isPrecond, PART_RE, monthWindow } from './_lib.js';
+import { session, renewCookie, loadDoc, writeDoc, clean, gone, isPrecond, PART_RE, monthWindow } from './_lib.js';
 import { getAcc, partnerAcc } from './_acc.js';
 import { tzOf } from './_tz.js';
 
@@ -10,10 +10,10 @@ export default async function handler(req, res) {
   if (!user) return res.status(401).json({ error: 'auth' });
   try {
     if (req.method === 'GET') {
-      const rc = renewCookie(req);
-      if (rc) res.setHeader('Set-Cookie', rc);
       const acc = await getAcc(user);
       if (!acc) return res.status(401).json({ error: 'auth' });
+      const rc = renewCookie(req);
+      if (rc) res.setHeader('Set-Cookie', rc);
       const [{ doc }, pr] = await Promise.all([loadDoc(user), partnerAcc(user)]);
       // Кэшбэк партнёра только на просмотр: id берётся только из partnerAcc (полная пара), читается один раз loadDoc, обратно ничего не пишется
       // (PUT ниже всегда пишет документ user). Отдаём имя и месяцы; id, версии и свои категории партнёра сайту не нужны.
@@ -23,11 +23,12 @@ export default async function handler(req, res) {
     }
     if (req.method === 'PUT') {
       if (!String(req.headers['content-type'] || '').includes('application/json')) return res.status(415).end();
+      if (await gone(res, user)) return;
       let body = req.body;
       if (typeof body === 'string') body = JSON.parse(body);
       const parts = body && typeof body.parts === 'object' && body.parts ? body.parts : {};
       const names = Object.keys(parts);
-      const { lo, hi } = monthWindow(); // окно с запасом на все часовые пояса (±14 часов), а не по поясу аккаунта: так PUT не читает аккаунт
+      const { lo, hi } = monthWindow(); // окно с запасом на все часовые пояса (±14 часов), а не по поясу аккаунта: пояс клиента мог только что смениться
       // Новые месяцы создаём только в окне «прошлый … +2» (по любому поясу); уже существующие (история) менять можно всегда:
       // это нужно, чтобы переименование/удаление своей категории сохранялось по всей истории.
       const inWindow = (k) => k === 'custom' || (k >= lo && k <= hi);

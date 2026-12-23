@@ -149,6 +149,7 @@ export async function bindTelegram(token, from, chat) {
   const id = await take(key('tgt', th(token)));
   if (!id || !ID_RE.test(id)) return { error: 'bad' };
   await del(key('tgp', id));
+  if (!(await getAcc(id))) return { error: 'bad' }; // аккаунт удалён после выдачи ссылки
   const tid = String(from.id);
   const owner = await cmd('GET', key('tgu', tid));
   if (owner && owner !== id) return { error: 'busy' };

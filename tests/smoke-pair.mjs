@@ -71,7 +71,12 @@ export async function pair({ stand, browser, fail }) {
       const clipboard = () => page.evaluate(() => navigator.clipboard.readText().catch(() => null));
       const dlgText = async () => { await page.waitForSelector('#dlg[open]', { timeout: 5000 }); return text('#dlgMsg'); };
       const dlgOk = async () => { await page.click('#dlg .done'); };
-      const URL_OF = (t) => stand.url + '/?join=' + t;
+      // перед соединением сайт всегда спрашивает согласия
+      const accept = async () => {
+        check(/^Соединить аккаунты по ссылке\?.*вместе с паролями/.test(await dlgText()), 'перед соединением вопрос с предупреждением');
+        await dlgOk();
+        await page.waitForFunction(() => { const d = document.getElementById('dlg'); return d.open && !/^Соединить аккаунты по ссылке/.test(document.getElementById('dlgMsg').textContent); }, null, { timeout: 5000 });
+      };
       try {
         // ---------- настройки: не соединён ----------
         await home();
@@ -176,7 +181,12 @@ export async function pair({ stand, browser, fail }) {
 
         // ---------- открытие ссылки: аккаунт ----------
         const n0 = count('pair-join');
+        await home('/?join=' + TOKEN);
+        await dlgText();
+        await page.click('#dlgNo');
+        check(count('pair-join') === n0 && (await page.evaluate(() => localStorage.getItem('pj'))) === null, 'отказ: запрос не уходит, токен выброшен');
         await home('/?x=1&join=' + TOKEN + '#wifi');
+        await accept();
         check(/Ваш аккаунт соединён с аккаунтом Анна К\./.test(await dlgText()), 'сообщение после соединения');
         await dlgOk();
         check(count('pair-join') === n0 + 1 && posts.filter((b) => b.action === 'pair-join').pop().token === TOKEN, 'pair-join с токеном из ссылки');
@@ -189,10 +199,12 @@ export async function pair({ stand, browser, fail }) {
         // пустое имя и имя с разметкой
         joinRes = { status: 200, body: { partner: { linked: true, name: '' } } };
         await home('/?join=' + TOKEN);
+        await accept();
         check(/аккаунтом Helper User\./.test(await dlgText()), 'пустое имя давшего ссылку: «Helper User»');
         await dlgOk();
         joinRes = { status: 200, body: { partner: { linked: true, name: '<b>x</b>' } } };
         await home('/?join=' + TOKEN);
+        await accept();
         check(/аккаунтом <b>x<\/b>\./.test(await dlgText()) && (await page.locator('#dlgMsg b').count()) === 0, 'имя с разметкой выводится текстом');
         await dlgOk();
 
@@ -200,12 +212,14 @@ export async function pair({ stand, browser, fail }) {
         for (const [status, code, msg] of [[400, 'self', 'Нельзя соединить аккаунт с самим собой.'], [404, 'bad', 'Ссылка недействительна или устарела. Попросите новую.'], [409, 'mine', 'Ваш аккаунт уже соединён с другим. Сначала разорвите связь в настройках.'], [409, 'busy', 'Аккаунт, давший ссылку, уже соединён с другим.']]) {
           joinRes = { status, body: { error: msg, code } };
           await home('/?join=' + TOKEN);
+          await accept();
           check((await dlgText()) === msg, 'ошибка ' + code + ': ' + msg);
           await dlgOk();
           check((await page.evaluate(() => localStorage.getItem('pj'))) === null, 'после ошибки ' + code + ' токена нет');
         }
         joinRes = { status: 500, body: {} };
         await home('/?join=' + TOKEN);
+        await accept();
         check(/Не удалось соединить/.test(await dlgText()), 'сбой без текста: общее сообщение');
         await dlgOk();
 
@@ -221,11 +235,13 @@ export async function pair({ stand, browser, fail }) {
         // нет связи: токен остаётся, сообщение просит открыть ссылку ещё раз
         joinAbort = true;
         await home('/?join=' + TOKEN2);
+        await accept();
         check(/Нет связи с сервером/.test(await dlgText()), 'нет сети: сообщение');
         await dlgOk();
         check((await page.evaluate(() => JSON.parse(localStorage.getItem('pj')).t)) === TOKEN2, 'нет сети: токен сохранён');
         joinAbort = false;
         await home('/');
+        await accept();
         check(/соединён с аккаунтом/.test(await dlgText()), 'после возврата связи токен применяется сам');
         await dlgOk();
         check((await page.evaluate(() => localStorage.getItem('pj'))) === null, 'токен потрачен');
@@ -248,7 +264,8 @@ export async function pair({ stand, browser, fail }) {
         // вход через Google (возврат на сайт уже с сессией): соединение само
         guest = false;
         await home('/');
-        check(/Ваш аккаунт соединён с аккаунтом Анна К\./.test(await dlgText()), 'после входа аккаунты соединяются сами');
+        await accept();
+        check(/Ваш аккаунт соединён с аккаунтом Анна К\./.test(await dlgText()), 'после входа и согласия аккаунты соединяются');
         await dlgOk();
         check(count('pair-join') === n3 + 1, 'после входа один pair-join');
         await noHScroll('после соединения');
@@ -269,6 +286,7 @@ export async function pair({ stand, browser, fail }) {
         wfState = WF;
         joinRes = { status: 200, body: { partner: { linked: true, name: 'Анна К' }, wifi: { choose: true, ...WF } } };
         await home('/?join=' + TOKEN);
+        await accept();
         const jt = await dlgText();
         check(/Анна К\./.test(jt) && /разные сети Wi-Fi/.test(jt), 'соединение с разными сетями: в сообщении про выбор: ' + jt);
         check(!(await vis('#wfDlg[open]')), 'окно выбора ждёт закрытия сообщения');
