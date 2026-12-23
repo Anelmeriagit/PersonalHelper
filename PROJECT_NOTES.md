@@ -5,7 +5,7 @@
 ## Что это
 PWA «Personal Helper»: публичное мультипользовательское приложение. Вход один — через Google (кнопка в шапке), необязателен. Четыре раздела:
 - **Кэшбэк** — какие категории выбраны в каком банке на текущий и следующий месяц, история прошлых месяцев, один человек на аккаунт; у соединённых аккаунтов третья колонка «Сравнение» (лучший процент каждого по категориям, `notes/cashback.md`).
-- **Напоминания** — личные: «Повторяющиеся» (слева) и «Временные» (справа), у каждого вкл/выкл; рамки «Личные» и, у соединённых аккаунтов, «Общие». Блок «Telegram» над колонками привязывает аккаунт к боту @PersonalHelper1Bot, который шлёт напоминания и показывает кэшбэк. Только с аккаунтом.
+- **Напоминания** — личные: «Повторяющиеся» (слева) и «Временные» (справа), у каждого вкл/выкл; рамки «Личные» и, у соединённых аккаунтов, «Общие». Блок «Telegram» над колонками привязывает аккаунт к боту @PersonalHelper1Bot, который шлёт напоминания и показывает кэшбэк. Кроме Telegram, напоминания приходят пушами на включённые устройства (блок «Уведомления»). Только с аккаунтом.
 - **Wi-Fi** — до 5 сетей: QR для камеры телефона, показ/копирование пароля, печать A4. У соединённых аккаунтов список общий (выбор «Оставить мою / партнёра / обе» при соединении).
 - **Агент** — строки «приложение — время сброса токенов», порядок перетаскиванием, ближайший сброс подсвечен, в момент сброса уведомление браузера (пока сайт открыт). В Telegram не шлётся.
 
@@ -26,7 +26,7 @@ PWA «Personal Helper»: публичное мультипользователь
 - Написание: в видимых текстах «кэшбэк» (в идентификаторах `cashback`) и «Wi-Fi» (не «WiFi»); идентификаторы, адреса и `WIFI:` в QR-строке не менять.
 - Данные пользователей пишутся только через `writeDoc` (кэшбэк), `writeRec`/`dropRec` (агент `agent:<id>`, Wi-Fi `wifi:<id>`), `mutateRem` (`rem:<id>`), `mutateShr` (общие напоминания `shr:…`, только после `partnerAcc`), `api/wifi.js` (общий Wi-Fi `wfs:…`, только после `partnerAcc`; копия при разрыве — `unpair` в `api/_acc.js`), `mutateBot` (`bot:<id>`) и функции `api/_acc.js`. Мимо `normBot`/`normRem` не писать, иначе теряются поля. Новое поле: бота — в `normBot` (`_bot.js`); напоминаний — в `custom1`/`rec1`/`normRem`; общих — в `scustom1`/`srec1`/`normShr` (`_rem.js`).
 - Расход команд Redis (Upstash Free) — читать `notes/redis.md` перед правкой, добавляющей запросы.
-- Hobby: не больше 12 функций в `api/`; сейчас 11 (файлы без `_`: `data`, `reminders`, `custom`, `recurring`, `agent`, `wifi`, `cron`, `telegram`, `tg-setup`, `auth`, `tglink`). Вспомогательные модули называть с `_`. Одноимённые файлы в `api/` и `js/` (`tglink.js`, `wifi.js`) — разные файлы.
+- Hobby: не больше 12 функций в `api/`; сейчас 12, свободных мест нет (файлы без `_`: `push`, `data`, `reminders`, `custom`, `recurring`, `agent`, `wifi`, `cron`, `telegram`, `tg-setup`, `auth`, `tglink`). Вспомогательные модули называть с `_`. Одноимённые файлы в `api/` и `js/` (`tglink.js`, `wifi.js`) — разные файлы.
 - Скрипты (`scripts/`, не функции, исключены в `.vercelignore`): удаляющие или перезаписывающие данные идут сухим прогоном по умолчанию, `--apply` с вводом `DELETE`, в выводе только числа и начало id; образец — `scripts/restore-backup.mjs`, общее — `scripts/_cli.mjs`. Скрипты запускать с тем же `DB_PREFIX`, что на сайте.
 - Заглушка Blob в `tests/` (`blob.mjs`, `hooks.mjs`) постоянная: на ней держатся код копии и скрипт восстановления.
 
@@ -37,18 +37,18 @@ PWA «Personal Helper»: публичное мультипользователь
 - **Часовые пояса**: `js/tz.js` ↔ `api/_tz.js` (плюс `nextAt`, `retimeRows` ↔ `api/agent.js`, `monthWindow` ↔ `api/_lib.js`; ES5, результат тот же); гостевой `withAt` в `js/local.js` ↔ `api/agent.js` (у сервера пояс — необязательный последний параметр, по умолчанию Москва). Месяц «сейчас» на сервере — `curMonth(tz)` или `nowIn(tz).month`, для окна без пояса — `monthWindow()`. Кода с зашитой Москвой не писать: `nowIn(tz)`, `zonedToMs(…, tz)`.
 
 ## Карта файлов
-**Корень:** `index.html`, `style.css`, `theme.js` (тема без мигания), `sw.js` (только уведомления, ничего не кеширует), `manifest.webmanifest`, `vercel.json`, `.vercelignore` (заметки, `tests/`, `scripts/` не раздавать и не деплоить), `.gitignore` (в том числе `*.zip`, `*.patch`, `exports/`).
-**Служебное:** `tests/` (одна папка; `notes/tests.md`), `scripts/` (`restore-backup.mjs`, `fill-dueq.mjs` — заполнение и перестройка `dueq`, `export-shops.mjs` — выгрузка новых магазинов из псевдонимов бота в `exports/`, `_cli.mjs`), `notes/`.
+**Корень:** `index.html`, `style.css`, `theme.js` (тема без мигания), `sw.js` (пуши и уведомления, ничего не кеширует), `manifest.webmanifest`, `vercel.json`, `.vercelignore` (заметки, `tests/`, `scripts/` не раздавать и не деплоить), `.gitignore` (в том числе `*.zip`, `*.patch`, `exports/`).
+**Служебное:** `tests/` (одна папка; `notes/tests.md`), `scripts/` (`restore-backup.mjs`, `fill-dueq.mjs` — заполнение и перестройка `dueq`, `gen-vapid.mjs` — разовые ключи пушей, `export-shops.mjs` — выгрузка новых магазинов из псевдонимов бота в `exports/`, `_cli.mjs`), `notes/`.
 
 **api/:**
-- `_db.js` (Redis REST, CAS, замок), `_acc.js` (аккаунты, Google `googleAccount`, лимиты, `setTz`, связь пар: `partnerOf`, `partnerAcc`, `createPairToken`, `joinPair`, `unpair`), `_lib.js` (`clean`, `curMonth`, `monthWindow`, `readDoc/loadDoc/writeDoc`, `readRec/writeRec/dropRec`, сессия), `_tz.js` (пояса без Redis), `_rem.js` (личные и общие напоминания: `mutateRem`, `mutateShr`, `planRem`, `planShr`, `nextDueRem`, `nextDueShr`, `whenErr`), `_due.js` (индекс `dueq`), `_reindex.js` (`rebuildDue`, `reindexAccount`), `_bot.js`, `_shops.js`, `_qr.js`, `_backup.js` (копия Redis: обход, AES-256-GCM по `BACKUP_KEY`, Blob, ротация 7, `KNOWN`/`TEMP`, команды восстановления).
-- Эндпоинты: `auth.js` (выход; `me`, `rename`, `set-tz`, `delete`, `pair-link`, `pair-join`, `pair-drop`, `pair-wifi`; вход Google `google`/`google-cb` обычными GET), `data.js`, `reminders.js`, `custom.js`, `recurring.js`, `agent.js`, `wifi.js`, `cron.js`, `telegram.js`, `tg-setup.js`, `tglink.js` (GET статус, POST ссылка, DELETE отвязать).
+- `_db.js` (Redis REST, CAS, замок), `_acc.js` (аккаунты, Google `googleAccount`, лимиты, `setTz`, связь пар: `partnerOf`, `partnerAcc`, `createPairToken`, `joinPair`, `unpair`), `_lib.js` (`clean`, `curMonth`, `monthWindow`, `readDoc/loadDoc/writeDoc`, `readRec/writeRec/dropRec`, сессия), `_tz.js` (пояса без Redis), `_rem.js` (личные и общие напоминания: `mutateRem`, `mutateShr`, `planRem`, `planShr`, `nextDueRem`, `nextDueShr`, `whenErr`), `_due.js` (индекс `dueq`), `_push.js` (пуши: подписки, VAPID, шифрование), `_reindex.js` (`rebuildDue`, `reindexAccount`), `_bot.js`, `_shops.js`, `_qr.js`, `_backup.js` (копия Redis: обход, AES-256-GCM по `BACKUP_KEY`, Blob, ротация 7, `KNOWN`/`TEMP`, команды восстановления).
+- Эндпоинты: `auth.js` (выход; `me`, `rename`, `set-tz`, `delete`, `pair-link`, `pair-join`, `pair-drop`, `pair-wifi`; вход Google `google`/`google-cb` обычными GET), `data.js`, `reminders.js`, `custom.js`, `recurring.js`, `agent.js`, `wifi.js`, `cron.js`, `telegram.js`, `tg-setup.js`, `tglink.js` (GET статус, POST ссылка, DELETE отвязать), `push.js` (пуши: GET состояние, POST подписка и проверка, DELETE).
 
 **js/:**
 - `main.js` — каркас: `boot()` (запрос `GET /api/data`: 401 — гость, 200 — аккаунт), `openAcct` (слияние гостя один раз на аккаунт и браузер), `logout`, `toGuestMode(snap, notice)`, страницы по hash (`#reminders`, `#wifi`, `#agent`), `?gerr=`, `?join=` (`joinStore`, `joinTry`, ключ `pj`). Вызывает `init*` и `boot()`.
 - `util.js` (`$`, `esc`, `opts`, иконки `IC`…), `time.js` (пояс режима `useTz`, `curTz`), `tz.js`, `tzlist.js` (список поясов), `tzhint.js` (смена пояса, подсказка о расхождении с устройством), `api.js` (`api()`, `net()`, состояние `S`, `REFRESH_MS`, `fresh`/`stamp`, `authFail`), `dialogs.js`.
 - `local.js` (гостевой «сервер в браузере»: `guestApi`, ключи `g-cb`, `g-ag`, `g-wf`, `g-mg`), `merge.js`, `qr.js`.
-- `cashback/` (`state`, `view`, `index`), `reminders/` (`state`, `index`, `lists`), `agent/` (`state`, `index`, `notify`, `drag`), `wifi.js`, `account.js` (меню `#uBtn`/`#navAcct`, «Настройки аккаунта» `#acctDlg`, удаление `#delDlg`, `#gBtn`), `welcome.js`, `theme-switch.js`, `tglink.js` (блок «Telegram»).
+- `cashback/` (`state`, `view`, `index`), `reminders/` (`state`, `index`, `lists`), `agent/` (`state`, `index`, `notify`, `drag`), `wifi.js`, `push.js` (блок «Уведомления»), `account.js` (меню `#uBtn`/`#navAcct`, «Настройки аккаунта» `#acctDlg`, удаление `#delDlg`, `#gBtn`), `welcome.js`, `theme-switch.js`, `tglink.js` (блок «Telegram»).
 - Правила модулей: не импортировать `main.js`; о 401 сообщать через `authFail()`; `reminders/lists.js` обновляет карточки через `R.sync()`/`R.load()`; при импорте модули ничего не вешают, слушатели ставят только `init*`.
 
 ## Решения владельца (не переспрашивать)
@@ -83,8 +83,8 @@ PWA «Personal Helper»: публичное мультипользователь
 - Журнал: до трёх строк (дата, что изменено, файлы; «не проверялось», если важно после деплоя), хранятся последние 5, остальное — в `git log`. Непроверенное — в `notes/CHECKLIST.md`.
 
 ## Журнал (последние 5; новые записи в конец)
-- 2026-10-14: подтверждены меню «Аккаунт» при крупном шрифте и окно «Настройки аккаунта» на телефоне: `notes/CHECKLIST.md`, `notes/VERIFIED.md`.
 - 2026-10-15: подтверждены сухой прогон cron и коды слотов (200/400); в чек-листе остались QStash и cron-job.org: `notes/CHECKLIST.md`, `notes/VERIFIED.md`.
 - 2026-10-15: подтверждён QStash (одно расписание, 200 ночью); добавлен пункт «Сменить `CRON_SECRET`» (значение попало в скриншот): `notes/CHECKLIST.md`, `notes/VERIFIED.md`.
 - 2026-10-15: подтверждено запасное задание cron-job.org (`skipped:"primary alive"`); в пункте «Расписания и cron» остался лимит 48 запусков в сутки: `notes/CHECKLIST.md`, `notes/VERIFIED.md`.
 - 2026-10-15: подтверждены ручной вызов cron, запасной после него и ключи `cron:hb`, `cron:bk`; в пункте остались рассылка на нескольких аккаунтах и скорость `rebuild`: `notes/CHECKLIST.md`, `notes/VERIFIED.md`.
+- 2026-12-23: пуши напоминаний (`api/_push.js`, `api/push.js`, `js/push.js`, `sw.js`, `cron.js`, `_reindex.js`); Telegram без изменений. На боевом сайте и телефоне не проверялось.

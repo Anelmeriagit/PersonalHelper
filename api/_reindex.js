@@ -4,6 +4,7 @@ import { linkedIds, getAcc, partnerAcc } from './_acc.js';
 import { nowIn, tzOf } from './_tz.js';
 import { dueAll, dueLower, dueSetCmd, pairMember } from './_due.js';
 import { pipe } from './_db.js';
+import { pushIds } from './_push.js';
 
 const WORKERS = 8;
 const short = (id) => String(id).slice(0, 8);
@@ -15,7 +16,8 @@ const chunks = (a, n) => { const r = []; for (let i = 0; i < a.length; i += n) r
 // dry — ничего не пишет. budgetMs — сколько времени отводится на чтение. → { state:'ok'|'partial', accounts, indexed, add, change, drop, same, lost, errors, ms }
 export async function rebuildDue({ dry = false, budgetMs = 10000 } = {}) {
   const t0 = Date.now();
-  const [cur, ids] = await Promise.all([dueAll(), linkedIds()]);
+  const [cur, tgIds, subIds] = await Promise.all([dueAll(), linkedIds(), pushIds()]);
+  const ids = [...new Set(tgIds.concat(subIds))].sort(); // есть хотя бы один канал доставки
   const linked = new Set(ids);
   const want = new Map(); // член → счёт (null: слать нечего)
   const seen = new Set();

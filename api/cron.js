@@ -25,6 +25,7 @@ import { dueRange, dueSet, parseMember } from './_due.js';
 import { rebuildDue } from './_reindex.js';
 import { getAcc, getLink, partnerAcc } from './_acc.js';
 import { cmd, key, lock, unlock, del } from './_db.js';
+import { getSubs, pushAll } from './_push.js';
 import { backupReady, backupStatus, backupIfDue, runBackup, DUE_GAP_MS } from './_backup.js';
 
 const BUDGET_MS = 24000; // из 30 с maxDuration: запас на последнюю отправку и ответ
@@ -97,7 +98,8 @@ async function backupInfo() {
   }
 }
 
-// Один аккаунт: свои напоминания (w.own) и общие пары (w.shr, его сторона), в зависимости от того, чем он записан в индексе. → { n: сколько ушло (при dry: ушло бы), failed, blocked, nolink }
+// Один аккаунт: свои напоминания (w.own) и общие пары (w.shr, его сторона), в зависимости от того, чем он записан в индексе. → { n: сколько ушло (при dry: ушло бы), failed, blocked, nolink, pushed }
+// Два канала: Telegram и пуши (_push.js). Отметка «отправлено» остаётся, если напоминание дошло хотя бы одним; nolink — нет ни привязки, ни подписок.
 // Лишние команды Redis: пояс аккаунта (GET acc:<id>, один раз за запуск на аккаунт); у не соединённого аккаунта ещё одна (GET pair:<id> в partnerAcc), у соединённого ещё три на проверку пары и одна на чтение общей записи.
 // Личный член индекса уточняется здесь же (счёт w.s был прочитан вместе со списком): dueSet не тронет его, если запись успели изменить. Член пары уточняется после всех аккаунтов (settlePair).
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -109,22 +111,33 @@ async function one(id, nowFor, tzFor, slot, dry, turn, w) {
   if (w.shr) { pr = await partnerAcc(id); if (pr) splan = planShr(clone((await readShr(id, pr.id)).shr), now, slot, sideOf(id, pr.id)); } // общие читаем только у полной пары
   const settle = async (fresh) => { if (w.own && !dry) await dueSet(id, w.s, fresh === null ? null : nextDueRem(fresh, now, tz)); };
   if (!plan.length && !splan.length) { await settle(rem); return { n: 0, failed: 0, blocked: 0 }; }
-  const link = await getLink(id);
-  if (!link || !link.chat) { await settle(null); return { n: 0, failed: 0, blocked: 0, nolink: true }; } // привязку убрали: ничего не помечаем, член индекса убираем (привязка вернёт его: reindexAccount)
+  const [link, subs] = await Promise.all([getLink(id), getSubs(id)]);
+  const tg = !!(link && link.chat);
+  if (!tg && !subs.length) { await settle(null); return { n: 0, failed: 0, blocked: 0, nolink: true }; } // каналов нет: ничего не помечаем, член индекса убираем (привязка или подписка вернёт его: reindexAccount)
   if (dry) return { n: plan.length + splan.length, failed: 0, blocked: 0 };
   let claims = [], sclaims = [];
   // Отметки ставятся без записи в индекс (due:false): счёт уточняется ниже по свежим данным. При повторе из-за чужой записи fn вызывается заново на свежих данных.
   if (plan.length) await mutateRem(id, (r) => { claims = planRem(r, now, slot); }, { due: false });
   if (splan.length) await mutateShr(id, pr.id, (r, me) => { sclaims = planShr(r, now, slot, me); }, { due: false });
   const fails = [], sfails = [];
-  let n = 0, blocked = 0;
+  let n = 0, blocked = 0, pushed = 0;
   for (const c of claims.concat(sclaims)) {
-    await turn();
-    try { await sendCustom(link.chat, c.text); n++; }
-    catch (e) {
-      if (DEAD.test(String(e && e.message))) blocked++; // отметка остаётся: после блокировки повтор не нужен
-      else { (c.shared ? sfails : fails).push(c); console.error('send failed', short(id), e && e.message); }
+    let ok = false, retry = false;
+    if (tg) {
+      await turn();
+      try { await sendCustom(link.chat, c.text); ok = true; }
+      catch (e) {
+        if (DEAD.test(String(e && e.message))) blocked++; // отметка остаётся: после блокировки повтор не нужен
+        else { retry = true; console.error('send failed', short(id), e && e.message); }
+      }
     }
+    if (subs.length) {
+      const p = await pushAll(id, subs, c.text); // отмершие подписки pushAll убирает из subs
+      pushed += p.ok;
+      if (p.ok) ok = true; else if (p.fail) retry = true;
+    }
+    if (ok) n++;
+    else if (retry) (c.shared ? sfails : fails).push(c);
   }
   if (fails.length) {
     try { await mutateRem(id, (r) => { unclaimRem(r, fails); }, { tz }); } catch (e) { console.error('unclaim failed', short(id), e && e.message); } // с записью в индекс: неудавшееся снова «пора»
@@ -133,15 +146,15 @@ async function one(id, nowFor, tzFor, slot, dry, turn, w) {
     try { await mutateShr(id, pr.id, (r, me) => { unclaimShr(r, sfails, me); }, { tzs: sideTzs(id, pr.id, tz, tzOf(pr.acc)) }); } catch (e) { console.error('unclaim shared failed', short(id), e && e.message); }
   }
   await settle(w.own ? (await readRem(id)).rem : null);
-  return { n, failed: fails.length + sfails.length, blocked };
+  return { n, failed: fails.length + sfails.length, blocked, pushed };
 }
 
 // Член-пара индекса после обработки: счёт по свежей общей записи и только по сторонам с привязанным Telegram (у стороны без привязки ничего не отправить,
 // иначе член оставался бы «пора» навсегда). Нет сторон или слать нечего — член убирается; привязка (reindexAccount) и запись напоминаний вернут его.
 // Счёт — по поясу каждой стороны (tzFor: пояс читается один раз за запуск).
 async function settlePair(p, tzFor) {
-  const [{ shr }, la, lb, ta, tb] = await Promise.all([readShr(p.a, p.b), getLink(p.a), getLink(p.b), tzFor(p.a), tzFor(p.b)]);
-  const sides = [la && la.chat ? 'a' : '', lb && lb.chat ? 'b' : ''].filter(Boolean);
+  const [{ shr }, la, lb, ta, tb, sa, sb] = await Promise.all([readShr(p.a, p.b), getLink(p.a), getLink(p.b), tzFor(p.a), tzFor(p.b), getSubs(p.a), getSubs(p.b)]);
+  const sides = [(la && la.chat) || sa.length ? 'a' : '', (lb && lb.chat) || sb.length ? 'b' : ''].filter(Boolean);
   await dueSet(p.m, p.s, sides.length ? nextDueShr(shr, null, sides, { a: ta, b: tb }) : null);
 }
 
@@ -232,7 +245,7 @@ export default async function handler(req, res) {
           if (k >= ids.length) return;
           try {
             const r = await one(ids[k], nowFor, tzFor, slot, dry, turn, want.get(ids[k]));
-            st.sent += r.n; st.failed += r.failed; st.blocked += r.blocked; if (r.nolink) st.nolink++;
+            st.sent += r.n; if (r.pushed) st.pushed = (st.pushed || 0) + r.pushed; st.failed += r.failed; st.blocked += r.blocked; if (r.nolink) st.nolink++;
           } catch (e) { st.errors++; console.error('account failed', short(ids[k]), e && e.message); }
         }
       };
