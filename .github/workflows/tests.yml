@@ -1,0 +1,40 @@
+# Проверки на каждый пуш в main и pull request: серверные тесты и интерфейс в Chromium.
+# Секреты не нужны: Redis, Blob, Telegram и API заменены заглушками из tests/.
+# Деплой Vercel идёт независимо и этими проверками не останавливается.
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+  ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Playwright в package.json не добавляется: нужен только здесь
+      - run: npm i --no-save playwright@1
+      - run: npx playwright install --with-deps chromium
+      - run: node tests/smoke.mjs

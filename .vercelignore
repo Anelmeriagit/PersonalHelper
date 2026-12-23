@@ -3,6 +3,7 @@
 PROJECT_NOTES.md
 notes/
 tests/
+.github/
 scripts/
 exports/
 node_modules/
