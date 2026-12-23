@@ -13,7 +13,7 @@ import {postTz} from './tzhint.js';
 
 var DEF='Helper User',WORD='удалить',NAME_MAX=32;
 var TOKEN=/^[A-Za-z0-9_-]{22}$/,SENT='Ссылка отправлена. Она одноразовая и действует 24 часа.',COPIED='Ссылка скопирована. Отправьте её второму человеку: она одноразовая и действует 24 часа.',MANUAL='Скопируйте ссылку и отправьте её второму человеку: она одноразовая и действует 24 часа.';
-var A={name:'',me:null,gen:0,edit:false,busy:false,link:'',pmsg:'',perr:'',manual:false,wfp:null,tmsg:'',terr:''},cb={logout:function(){},tg:function(){},gone:function(){},pair:function(){},name:function(){},tz:function(){}};
+var A={name:'',me:null,gen:0,edit:false,busy:false,link:'',pmsg:'',perr:'',manual:false,wfp:null,tmsg:'',terr:''},cb={logout:function(){},logoutAll:function(){},tg:function(){},gone:function(){},pair:function(){},name:function(){},tz:function(){}};
 var uBtn,navA,uMenu,acct,del;
 /* запрос окна: обрыв сети (reject у fetch) помечается .net; любая другая ошибка в обработчике — ошибка страницы, а не «нет связи» */
 var NET='Нет связи с сервером',BUG='Ошибка на странице. Обновите её и попробуйте ещё раз.';
@@ -73,6 +73,7 @@ function body(){var m=A.me;
     '<div class="ar"><div class="al">Account ID</div><div class="av"><code class="vid">'+esc(m.id)+'</code></div></div>'+
     (m.tg?'<div class="ar"><div class="al">Telegram</div><div class="av"><span class="vn">'+(m.tg.username?'@'+esc(m.tg.username):'<span class="mut">привязан</span>')+'</span><button class="btn" type="button" data-a="unlink">Отвязать</button></div></div>':'')+
     pairRow()+
+    '<div class="ar"><div class="al">Безопасность</div><div class="av"><span class="vn mut">Если устройство потеряно или вход остался на чужом</span><button class="btn" type="button" data-a="outall">Выйти на всех устройствах</button></div></div>'+
     '<div class="dz"><button class="done danger" type="button" data-a="del">ПЕРМАНЕНТНОЕ УДАЛЕНИЕ АККАУНТА</button><p>Аккаунт и все его данные будут удалены без возможности восстановления.</p></div>'}
 function render(){if(!A.me)return;acct.innerHTML=body();paintName();
   var pl=$('pLink');if(pl){pl.value=A.link;pl.focus();pl.select()}
@@ -171,7 +172,12 @@ function onAcct(e){var el=e.target.closest&&e.target.closest('[data-a]');if(!el)
   else if(a==='tzdev'){var dv=deviceTz();if(dv)setTz(dv)}
   else if(a==='pdrop')drop();
   else if(a==='wfpick')pickWifi();
+  else if(a==='outall')outAll();
   else if(a==='del')openDel()}
+
+function outAll(){
+  dlgConfirm('Выйти на всех устройствах, включая это? Войти снова можно через Google. Данные аккаунта не удаляются.','Выйти').then(function(ok){
+    if(!ok||!A.me)return;acct.close();cb.logoutAll()})}
 
 /* ---------- удаление аккаунта: нужно ввести слово «удалить» ---------- */
 function openDel(){
@@ -199,7 +205,7 @@ function backdrop(d){d.addEventListener('click',function(e){if(e.target!==d)retu
 /* h: {logout, tg, gone, pair, name, tz} — действия каркаса (main.js): выход, «привязка Telegram изменилась», «аккаунт удалён», «связь с аккаунтом разорвана», «имя изменено»,
    «пояс аккаунта изменён или прочитан с сервера» (tz, tzSet, quiet: true, когда пояс просто прочитан) */
 export function initAccount(h){
-  cb.logout=h.logout||cb.logout;cb.tg=h.tg||cb.tg;cb.gone=h.gone||cb.gone;cb.pair=h.pair||cb.pair;cb.name=h.name||cb.name;cb.tz=h.tz||cb.tz;
+  cb.logout=h.logout||cb.logout;cb.logoutAll=h.logoutAll||cb.logoutAll;cb.tg=h.tg||cb.tg;cb.gone=h.gone||cb.gone;cb.pair=h.pair||cb.pair;cb.name=h.name||cb.name;cb.tz=h.tz||cb.tz;
   uBtn=$('uBtn');navA=$('navAcct');uMenu=$('uMenu');acct=$('acctDlg');del=$('delDlg');
   uBtn.addEventListener('click',function(){if(uMenu.hidden)menuOpen(false);else menuClose(false)});
   uBtn.addEventListener('keydown',function(e){if(e.key==='ArrowDown'&&uMenu.hidden){e.preventDefault();menuOpen(true)}});

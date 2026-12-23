@@ -1,5 +1,6 @@
 // Вход только через Google (пароля, никнейма и регистрации нет).
 // POST /api/auth  { action: 'logout' }
+//   с сессией: { action: 'logout-all' } → {ok} (выход на всех устройствах: прежние cookie не действуют, подписки пушей удалены)
 //   с сессией (этап 5): { action: 'me' } → {id, name, email, tg, partner, tz, tzSet}; { action: 'rename', name } → {name}; { action: 'delete', confirm: 'удалить' } → {ok}
 //   { action: 'set-tz', tz } → {tz, tzSet} (название пояса IANA; пустая строка или null сбрасывает: tz станет Europe/Moscow, tzSet false; 400 при неизвестном названии)
 //   соединение двух аккаунтов: { action: 'pair-link' } → {token, ttl} (одноразовая ссылка, 409 если связь уже есть);
@@ -12,13 +13,14 @@
 //   при любом исходе, кроме успеха, 302 на /?gerr=<код>: off | denied | state | rate | full | fail (js/main.js показывает текст по коду)
 // Заменяет login.js и logout.js (одна функция вместо двух: лимит 12 функций на Hobby).
 import crypto from 'node:crypto';
-import { makeCookie, clearCookie, session } from './_lib.js';
+import { makeCookie, clearCookie, session, liveAcc } from './_lib.js';
 import { dbReady, key, hit } from './_db.js';
 import { wifiChoice } from './wifi.js';
 import { DEFAULT_TZ, tzOf } from './_tz.js';
 import { reindexAccount } from './_reindex.js';
+import { dropPush } from './_push.js';
 import { retimeAgent } from './agent.js';
-import { googleAccount, getAcc, getLink, setName, setTz, deleteAccount, partnerAcc, createPairToken, joinPair, unpair } from './_acc.js';
+import { googleAccount, getLink, setName, setTz, deleteAccount, endSessions, partnerAcc, createPairToken, joinPair, unpair } from './_acc.js';
 
 const clientIp = (req) => String(req.headers['x-vercel-forwarded-for'] || req.headers['x-real-ip'] || req.headers['x-forwarded-for'] || '').split(',')[0].trim() || '?';
 const h = (s) => crypto.createHash('sha256').update(String(s)).digest('hex').slice(0, 24);
@@ -150,8 +152,15 @@ async function partnerInfo(id) {
 // Действия с сессией: id аккаунта берётся только из cookie, не из тела запроса.
 async function mine(req, res, body) {
   const id = session(req);
-  const acc = id ? await getAcc(id) : null;
-  if (!acc) return res.status(401).json({ error: 'auth' });
+  if (!id) return res.status(401).json({ error: 'auth' });
+  const acc = await liveAcc(req, res);
+  if (!acc) return;
+  if (body.action === 'logout-all') {
+    await endSessions(id);
+    await dropPush(id); // потерянное устройство не должно получать напоминания пушами
+    res.setHeader('Set-Cookie', clearCookie);
+    return res.status(200).json({ ok: true });
+  }
   if (body.action === 'me') {
     const l = await getLink(id);
     return res.status(200).json({
@@ -226,7 +235,7 @@ export default async function handler(req, res) {
     res.setHeader('Set-Cookie', clearCookie);
     return res.status(200).json({ ok: true });
   }
-  if (!['me', 'rename', 'set-tz', 'delete', 'pair-link', 'pair-join', 'pair-drop', 'pair-wifi'].includes(body.action)) return res.status(400).json({ error: 'bad request' });
+  if (!['me', 'rename', 'set-tz', 'delete', 'pair-link', 'pair-join', 'pair-drop', 'pair-wifi', 'logout-all'].includes(body.action)) return res.status(400).json({ error: 'bad request' });
   if (String(process.env.SESSION_SECRET || '').length < 32 || !dbReady()) {
     console.error('auth: не заданы SESSION_SECRET (≥32 символов) или KV_REST_API_URL / KV_REST_API_TOKEN');
     return res.status(500).json({ error: 'Сервер не настроен' });

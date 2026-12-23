@@ -12,7 +12,7 @@ import {initTheme} from './theme-switch.js';
 import {initTg,tgVisible,tgClear} from './tglink.js';
 import {initWelcome} from './welcome.js';
 import {initAccount,accShow,accSetName} from './account.js';
-import {guestSetAg,guestSetWf,guestTzSync} from './local.js';
+import {guestSetAg,guestSetWf,guestTzSync,guestClear} from './local.js';
 import {DEFAULT_TZ,deviceTz,sameTz} from './tz.js';
 import {useTz,curTz} from './time.js';
 import {tzShort} from './tzlist.js';
@@ -46,6 +46,7 @@ function applyPage(){var prev=S.page;S.page=pageFromHash();
 /* ---------- аккаунт и гость ----------
    Без аккаунта сайт открывается в гостевом режиме: разделы работают, данные лежат в браузере (js/local.js), на сервер не уходят.
    Вход только через Google (кнопка в шапке: обычная ссылка, после возврата сайт открывается заново). */
+var ENDED='Сессия закрыта: вы в гостевом режиме. Чтобы вернуться в аккаунт, войдите через Google.';
 var GUEST_END='Сессия закончилась: вы в гостевом режиме. Правки сохранены в этом браузере. Чтобы вернуться в аккаунт, войдите через Google.';
 /* кнопка «Войти через Google» в предложениях гостю (копия кнопки из шапки) */
 function gButtons(){Array.prototype.forEach.call(document.querySelectorAll('[data-gbtn]'),function(box){
@@ -79,19 +80,27 @@ function toGuestMode(snap,notice){var g=snap||{},from=curTz(),dev=deviceTz()||DE
   if(g.wf!==undefined)guestSetWf(g.wf);
   toGuest(g.cb);ui();applyPage();if(notice)cbNote(notice)}
 function boot(){net('GET','/api/data').then(function(r){
-  if(r.status===401)return openGuest();
+  if(r.status===401){if(S.ended){guestClear();ldel(PJ)}return openGuest()}
   if(!r.ok)throw 0;
   return r.json().then(openAcct)
 }).catch(function(){loginRoot.innerHTML='<p class=\"empty\">Не удалось загрузить данные. Обновите страницу.</p>'})}
-function logout(){(hasUnsaved()?dlgConfirm('Есть несохранённые изменения. Выйти без сохранения?'):Promise.resolve(true)).then(function(ok){if(!ok)return;discardAll();
-  /* данные аккаунта остаются в браузере и становятся гостевыми: свежие копии берутся до выхода, пока сессия жива; несохранённая правка агента (её нет на сервере) берётся из памяти */
-  var pend=agPending();
-  Promise.all([fetchJ('/api/data'),fetchJ('/api/agent'),fetchJ('/api/wifi')]).then(function(a){
-    var d=a[0],w=a[2],snap={cb:d&&d.data?{months:d.data.months,custom:d.data.custom}:null,ag:pend||(a[1]&&a[1].rows)||null,wf:w?(w.configured?w:null):undefined};
-    function leave(){toGuestMode(snap)}
-    pushForget().then(function(){return api('POST','/api/auth',{action:'logout'})}).then(leave,leave)})})}
-/* один GET раздела: разобранный ответ или null, если не вышло */
-function fetchJ(u){return api('GET',u).then(function(r){return r.ok?r.json():null}).catch(function(){return null})}
+/* выход и удаление аккаунта: в браузере не остаётся ни данных аккаунта, ни прежних гостевых (на общем компьютере они ушли бы в следующий аккаунт) */
+function leaveClean(){guestClear();ldel(PJ);toGuestMode(null)}
+function unsavedOk(){return hasUnsaved()||agPending()?dlgConfirm('Есть несохранённые изменения. Выйти без сохранения?','Выйти'):Promise.resolve(true)}
+function logout(){unsavedOk().then(function(ok){if(!ok)return;discardAll();
+  function leave(){leaveClean()}
+  pushForget().then(function(){return api('POST','/api/auth',{action:'logout'})}).then(leave,leave)})}
+/* «Выйти на всех устройствах» (настройки аккаунта): при сбое остаёмся в аккаунте, чтобы не казалось, что остальные устройства вышли */
+function logoutAll(){unsavedOk().then(function(ok){if(!ok)return;
+  api('POST','/api/auth',{action:'logout-all'}).then(function(r){
+    if(r.status===401){authLost();return}
+    if(!r.ok)throw 0;
+    discardAll();pushForget().then(leaveClean,leaveClean);dlgAlert('Вы вышли на всех устройствах. Пуш-уведомления на них отключены.')
+  }).catch(function(){dlgAlert('Не получилось выйти на всех устройствах. Попробуйте позже.')})})}
+/* сессия кончилась на ходу: обычное истечение сохраняет правки в браузере; закрытая сессия не оставляет ничего */
+function authLost(){if(!S.acct)return;
+  if(S.ended){discardAll();leaveClean();cbNote(ENDED)}
+  else toGuestMode({cb:cbSnapshot(),ag:agSnapshot(),wf:wifiSnapshot()},GUEST_END)}
 
 /* ---------- события вкладки ---------- */
 document.addEventListener('visibilitychange',function(){
@@ -127,11 +136,12 @@ function joinStore(){var m=/[?&]join=([^&#]*)/.exec(location.search);if(!m)retur
   if(PJ_RE.test(m[1]))lset(PJ,JSON.stringify({t:m[1],at:Date.now()}))}
 function joinToken(){try{var d=JSON.parse(ls(PJ));return d&&typeof d.t==='string'&&PJ_RE.test(d.t)&&Date.now()-d.at<PJ_AGE?d.t:null}catch(e){return null}}
 /* окно сообщений одно на сайт: если там уже что-то показано (например, ошибка входа), ждём его закрытия */
-function whenFree(fn){var d=$('dlg');if(!d.open){fn();return}d.addEventListener('close',function h(){d.removeEventListener('close',h);fn()})}
+function whenFree(fn){var d=$('welcome').open?$('welcome'):$('dlg');if(!d.open){fn();return}
+  d.addEventListener('close',function h(){d.removeEventListener('close',h);whenFree(fn)})}
 function joinTry(){var t=joinToken();if(!t){ldel(PJ);return}
   if(!S.acct){if(!joinAsked){joinAsked=true;whenFree(function(){dlgAlert(PJ_GUEST)})}return}
   /* ссылку мог прислать кто угодно: без согласия не соединяем; отказ выбрасывает токен */
-  whenFree(function(){dlgConfirm(PJ_ASK).then(function(ok){if(!ok){ldel(PJ);return}if(S.acct)joinSend(t)})})}
+  whenFree(function(){dlgConfirm(PJ_ASK,'Соединить').then(function(ok){if(!ok){ldel(PJ);return}if(S.acct)joinSend(t)})})}
 function joinSend(t){
   net('POST','/api/auth',{action:'pair-join',token:t}).then(function(r){return r.json().catch(function(){return{}}).then(function(j){
     if(r.status===401)return;
@@ -145,9 +155,9 @@ function joinSend(t){
     else whenFree(function(){dlgAlert(typeof j.error==='string'&&j.error?j.error:'Не удалось соединить аккаунты. Попробуйте позже.')})})
   }).catch(function(){whenFree(function(){dlgAlert('Нет связи с сервером. Откройте ссылку ещё раз.')})})}
 
-onAuthFail(function(){if(S.acct)toGuestMode({cb:cbSnapshot(),ag:agSnapshot(),wf:wifiSnapshot()},GUEST_END)});
+onAuthFail(authLost);
 initCashback();initReminders();initWifi();initAgent();initTheme();initTg(remLoad);initPush(remWarnSync);initWelcome();
-initAccount({logout:logout,tg:function(){if(S.page==='rem')remLoad()},gone:function(){discardAll();toGuestMode(null);dlgAlert('Аккаунт удалён.')},pair:function(){pairChanged(false);remPair()},name:nameChanged,tz:function(tz,set,quiet){if(quiet)tzApply(tz);else tzChanged(tz)}});
+initAccount({logout:logout,logoutAll:logoutAll,tg:function(){if(S.page==='rem')remLoad()},gone:function(){discardAll();leaveClean();dlgAlert('Аккаунт удалён.')},pair:function(){pairChanged(false);remPair()},name:nameChanged,tz:function(tz,set,quiet){if(quiet)tzApply(tz);else tzChanged(tz)}});
 initTzHint(function(tz){tzApply(tz)});
 joinStore();
 gButtons();boot();

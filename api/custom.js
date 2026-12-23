@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { session, signedOut } from './_lib.js';
+import { session, liveAcc } from './_lib.js';
 import { CUSTOM_MAX, SLOT_MIN, MAX_TEXT, validDate, cleanText, own, idOk, lastDay, target, whenErr, newShrCustom, anySent } from './_rem.js';
 
 // Временные (разовые) напоминания аккаунта из сессии. Данные: rem:<id> (см. _rem.js).
@@ -18,12 +18,13 @@ export default async function handler(req, res) {
   const uid = session(req);
   if (!uid) return res.status(401).json({ error: 'auth' });
   try {
+    const acc = await liveAcc(req, res);
+    if (!acc) return;
     if (req.method === 'DELETE') {
       const id = String((req.query && req.query.id) || '');
       if (!idOk(id)) return res.status(400).json({ error: 'bad request' });
-      const T = await target(uid, !!req.query && req.query.shared === '1');
+      const T = await target(uid, !!req.query && req.query.shared === '1', acc);
       if (!T) return res.status(409).json({ error: 'nopair' });
-      if (T.gone) return signedOut(res);
       const r = await T.mut((s) => { s.custom = s.custom.filter((it) => it.id !== id); });
       return res.status(200).json(await T.out(r));
     }
@@ -33,9 +34,8 @@ export default async function handler(req, res) {
     let b = req.body;
     try { if (typeof b === 'string') b = JSON.parse(b); } catch { return res.status(400).json({ error: 'bad request' }); }
     b = b && typeof b === 'object' ? b : {};
-    const T = await target(uid, b.shared === true);
+    const T = await target(uid, b.shared === true, acc);
     if (!T) return res.status(409).json({ error: 'nopair' });
-    if (T.gone) return signedOut(res);
     const out = async (r) => res.status(200).json(await T.out(r));
 
     if (req.method === 'POST') {

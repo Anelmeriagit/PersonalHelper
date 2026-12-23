@@ -45,3 +45,34 @@ test('ссылка привязки Telegram, выданная до удален
   assert.deepEqual(await acc.bindTelegram(token, { id: 5 }, 501), { error: 'bad' });
   assert.ok(!__keys().some((k) => k.startsWith('tg')));
 });
+
+const auth = (await import('../api/auth.js')).default;
+const reminders = (await import('../api/reminders.js')).default;
+const call = async (handler, cookie, method, body) => {
+  const res = mockRes();
+  await handler(mockReq({ method, body, headers: { cookie, 'content-type': 'application/json' } }), res);
+  return res;
+};
+
+test('«Выйти на всех устройствах»: прежние cookie не читают и не пишут, подписки пушей удалены, новый вход работает', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-10-14T09:00:00Z') });
+  const cookie = await sessionCookie(acc, lib, 'all');
+  const other = await sessionCookie(acc, lib, 'other');
+  const id = (await acc.googleAccount('sub-all', '', 100)).id;
+  assert.equal((await call(h.data, cookie, 'GET')).statusCode, 200);
+  t.mock.timers.tick(1000);
+  const out = await call(auth, cookie, 'POST', { action: 'logout-all' });
+  assert.equal(out.statusCode, 200);
+  assert.match(String(out.headers['set-cookie']), /Max-Age=0/);
+  for (const handler of [h.data, h.wifi, h.agent, h.tglink, reminders]) {
+    const res = await call(handler, cookie, 'GET');
+    assert.equal(res.statusCode, 401);
+    assert.equal(res.headers['x-session'], 'ended');
+  }
+  assert.equal((await call(auth, cookie, 'POST', { action: 'me' })).statusCode, 401);
+  assert.ok(!__keys().includes('push:' + id));
+  assert.equal((await call(h.data, other, 'GET')).statusCode, 200, 'чужая сессия не задета');
+  t.mock.timers.tick(1000);
+  const fresh = lib.makeCookie(id).split(';')[0];
+  assert.equal((await call(h.data, fresh, 'GET')).statusCode, 200);
+});

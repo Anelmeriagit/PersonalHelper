@@ -1,5 +1,5 @@
-import { session, renewCookie, loadDoc, writeDoc, clean, gone, isPrecond, PART_RE, monthWindow } from './_lib.js';
-import { getAcc, partnerAcc } from './_acc.js';
+import { session, renewCookie, loadDoc, writeDoc, clean, liveAcc, isPrecond, PART_RE, monthWindow } from './_lib.js';
+import { partnerAcc } from './_acc.js';
 import { tzOf } from './_tz.js';
 
 const pub = (doc) => ({ months: doc.months, custom: doc.custom });
@@ -10,8 +10,8 @@ export default async function handler(req, res) {
   if (!user) return res.status(401).json({ error: 'auth' });
   try {
     if (req.method === 'GET') {
-      const acc = await getAcc(user);
-      if (!acc) return res.status(401).json({ error: 'auth' });
+      const acc = await liveAcc(req, res);
+      if (!acc) return;
       const rc = renewCookie(req);
       if (rc) res.setHeader('Set-Cookie', rc);
       const [{ doc }, pr] = await Promise.all([loadDoc(user), partnerAcc(user)]);
@@ -23,7 +23,7 @@ export default async function handler(req, res) {
     }
     if (req.method === 'PUT') {
       if (!String(req.headers['content-type'] || '').includes('application/json')) return res.status(415).end();
-      if (await gone(res, user)) return;
+      if (!(await liveAcc(req, res))) return;
       let body = req.body;
       if (typeof body === 'string') body = JSON.parse(body);
       const parts = body && typeof body.parts === 'object' && body.parts ? body.parts : {};

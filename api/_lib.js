@@ -43,16 +43,17 @@ export function renewCookie(req) {
   return d && Date.now() - (d.i || 0) > 7 * 864e5 ? makeCookie(d.u) : null;
 }
 
-// Cookie подписана и живёт до 30 дней, поэтому после удаления аккаунта она ещё действует на других устройствах. Перед записью проверяем, что
-// аккаунт есть: нет — 401, cookie снимается, ничего не пишется (+1 команда Redis). → true, если ответ уже отправлен.
-export async function gone(res, user) {
-  if (await getAcc(user)) return false;
-  signedOut(res);
-  return true;
-}
-export function signedOut(res) {
+// Cookie подписана и живёт до 30 дней, поэтому одной подписи мало: после удаления аккаунта или «Выйти на всех устройствах» (acc.out — момент выхода,
+// _acc.js) она ещё не истекла. Все запросы с данными проверяют аккаунт (+1 команда Redis, если вызывающий не читал его и так): нет — 401, cookie снимается.
+// → запись аккаунта или null, если ответ уже отправлен. Вызывать после проверки session(req).
+export async function liveAcc(req, res) {
+  const d = parseSession(req);
+  const acc = d ? await getAcc(d.u) : null;
+  if (acc && !(acc.out && !(d.i > acc.out))) return acc;
   res.setHeader('Set-Cookie', clearCookie);
-  return res.status(401).json({ error: 'auth' });
+  res.setHeader('X-Session', 'ended'); // сайт по этому признаку не оставляет данные аккаунта в браузере (js/api.js)
+  res.status(401).json({ error: 'auth' });
+  return null;
 }
 
 // Серверная проверка: в хранилище попадают только допустимые значения.

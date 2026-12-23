@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { session, renewCookie, gone, readRec, writeRec, dropRec, isPrecond } from './_lib.js';
+import { session, renewCookie, liveAcc, readRec, writeRec, dropRec, isPrecond } from './_lib.js';
 import { makeQr } from './_qr.js';
 import { partnerAcc, pairId } from './_acc.js';
 
@@ -157,7 +157,7 @@ export default async function handler(req, res) {
   const rc = renewCookie(req);
   if (rc) res.setHeader('Set-Cookie', rc);
   try {
-    if (req.method !== 'GET' && await gone(res, user)) return;
+    if (!(await liveAcc(req, res))) return;
     if (req.method === 'GET') {
       const sh = await sharedCtx(user); // у соединённых аккаунтов список общий
       const { raw } = sh ? { raw: sh.raw } : await readRec(KIND, user);

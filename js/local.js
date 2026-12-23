@@ -224,6 +224,8 @@ export function mergeWf(acc,gst){var a=Array.isArray(acc)?acc:[],have={},add=[];
   a.forEach(function(n){have[wfKey(n)]=1});
   (Array.isArray(gst)?gst:[]).forEach(function(g){var k=wfKey(g);if(have[k]||a.length+add.length>=NETS_MAX)return;have[k]=1;add.push(g)});
   return{add:add}}
+/* выход и удаление аккаунта: гостевые данные и метки слияния убираются, чтобы на этом устройстве ничего не осталось и не ушло в следующий аккаунт */
+export function guestClear(){[K_CB,K_AG,K_WF,K_MG,K_TZ].forEach(drop)}
 /* метка «с этим аккаунтом уже сливали»: список id (32 hex), последние 20; id аккаунта приходит в ответе GET /api/data */
 export function guestMerged(id){var a=read(K_MG);return Array.isArray(a)&&a.indexOf(id)>-1}
 export function guestMark(id){if(typeof id!=='string'||!ACC_RE.test(id))return false;

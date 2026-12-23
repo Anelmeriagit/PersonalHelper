@@ -1,7 +1,6 @@
 import crypto from 'node:crypto';
-import { session, renewCookie, signedOut, readRec, writeRec, isPrecond } from './_lib.js';
+import { session, renewCookie, liveAcc, readRec, writeRec, isPrecond } from './_lib.js';
 import { DEFAULT_TZ, nowIn, zonedToMs, tzOf } from './_tz.js';
-import { getAcc } from './_acc.js';
 
 // Страница «Агент»: список строк «приложение — время сброса» в заданном порядке. Ч:мин — по настенным часам пояса аккаунта (этап 5, «Часовые пояса», часть 3; нет поля tz = Москва).
 // У строки с часами и минутами есть `at` — момент ближайшего сброса в мс (UTC). Его считает сервер при сохранении:
@@ -108,9 +107,9 @@ export default async function handler(req, res) {
   const c = renewCookie(req);
   if (c) res.setHeader('Set-Cookie', c);
   try {
+    const acc = await liveAcc(req, res); // он же даёт пояс для `at`
+    if (!acc) return;
     if (req.method === 'GET') return res.status(200).json({ rows: (await readRows(user)).rows });
-    const acc = await getAcc(user); // аккаунт удалён — писать нечего; он же даёт пояс для `at`
-    if (!acc) return signedOut(res);
     let b = req.body;
     if (typeof b === 'string') { try { b = JSON.parse(b); } catch { b = null; } }
     if (!b || !Array.isArray(b.rows)) return res.status(400).json({ error: 'bad request' });

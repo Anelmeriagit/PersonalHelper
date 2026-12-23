@@ -86,7 +86,7 @@ export async function session({ stand, browser, fail }) {
         await page.goto(stand.url + '/', { waitUntil: 'load' });
         await page.waitForSelector((vp.width <= 640 ? '#navAcct' : '#uBtn'), { state: 'visible', timeout: 5000 });
 
-        // 3. выход: свежие данные аккаунта заменяют гостевые
+        // 3. выход: в браузере не остаётся ни данных аккаунта, ни прежних гостевых
         await page.unroute('**/api/data');
         await page.evaluate(() => {
           localStorage.setItem('g-cb', JSON.stringify({ months: {}, custom: ['Ещё гостевая'], rev: {} }));
@@ -99,12 +99,9 @@ export async function session({ stand, browser, fail }) {
         await page.click((vp.width <= 640 ? '#navAcct' : '#uBtn')); await page.click('#uMenu [data-u=logout]');
         await page.waitForSelector('#gBtn', { state: 'visible', timeout: 5000 });
         check(posts.filter((x) => x.action === 'logout').length === 1, 'выход: запрос logout');
-        const l2 = await local();
-        check(/Маркетплейсы/.test(l2) && !/Ещё гостевая/.test(l2), 'выход: данные аккаунта заменили гостевые: ' + l2.slice(0, 80));
-        check((await page.locator('#bCur .blk').count()) === 3 && (await vis('#mainNav')), 'выход: на странице данные аккаунта, навигация на месте');
-        const l4 = await page.evaluate(() => ({ ag: localStorage.getItem('g-ag') || '', wf: localStorage.getItem('g-wf') || '' }));
-        check(/"id":"a1"/.test(l4.ag) && !/Моя гостевая/.test(l4.ag), 'выход: строки агента аккаунта заменили гостевые');
-        check(/TestNet/.test(l4.wf) && !/GuestNet/.test(l4.wf), 'выход: сеть аккаунта заменила гостевую');
+        const left = await page.evaluate(() => ['g-cb', 'g-ag', 'g-wf', 'g-mg'].map((k) => localStorage.getItem(k) || '').join(' '));
+        check(!/Маркетплейсы|Ещё гостевая|TestNet|GuestNet|Моя гостевая|"a1"/.test(left), 'выход: в браузере ничего не осталось: ' + left.slice(0, 120));
+        check((await page.locator('#bCur .blk').count()) === 0 && (await vis('#mainNav')), 'выход: на странице пусто, навигация на месте');
         check((await page.locator('#lf').count()) === 0, 'выход: экрана входа нет');
         const csp = await page.evaluate(() => window.__csp);
         check(!csp.length, 'CSP: ' + csp.join('; '));

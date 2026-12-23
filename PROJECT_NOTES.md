@@ -42,7 +42,7 @@ PWA «Personal Helper»: публичное мультипользователь
 
 **api/:**
 - `_db.js` (Redis REST, CAS, замок), `_acc.js` (аккаунты, Google `googleAccount`, лимиты, `setTz`, связь пар: `partnerOf`, `partnerAcc`, `createPairToken`, `joinPair`, `unpair`), `_lib.js` (`clean`, `curMonth`, `monthWindow`, `readDoc/loadDoc/writeDoc`, `readRec/writeRec/dropRec`, сессия), `_tz.js` (пояса без Redis), `_rem.js` (личные и общие напоминания: `mutateRem`, `mutateShr`, `planRem`, `planShr`, `nextDueRem`, `nextDueShr`, `whenErr`), `_due.js` (индекс `dueq`), `_push.js` (пуши: подписки, VAPID, шифрование), `_reindex.js` (`rebuildDue`, `reindexAccount`), `_bot.js`, `_shops.js`, `_qr.js`, `_backup.js` (копия Redis: обход, AES-256-GCM по `BACKUP_KEY`, Blob, ротация 7, `KNOWN`/`TEMP`, команды восстановления).
-- Эндпоинты: `auth.js` (выход; `me`, `rename`, `set-tz`, `delete`, `pair-link`, `pair-join`, `pair-drop`, `pair-wifi`; вход Google `google`/`google-cb` обычными GET), `data.js`, `reminders.js`, `custom.js`, `recurring.js`, `agent.js`, `wifi.js`, `cron.js`, `telegram.js`, `tg-setup.js`, `tglink.js` (GET статус, POST ссылка, DELETE отвязать), `push.js` (пуши: GET состояние, POST подписка и проверка, DELETE).
+- Эндпоинты: `auth.js` (выход; `logout-all`, `me`, `rename`, `set-tz`, `delete`, `pair-link`, `pair-join`, `pair-drop`, `pair-wifi`; вход Google `google`/`google-cb` обычными GET), `data.js`, `reminders.js`, `custom.js`, `recurring.js`, `agent.js`, `wifi.js`, `cron.js`, `telegram.js`, `tg-setup.js`, `tglink.js` (GET статус, POST ссылка, DELETE отвязать), `push.js` (пуши: GET состояние, POST подписка и проверка, DELETE).
 
 **js/:**
 - `main.js` — каркас: `boot()` (запрос `GET /api/data`: 401 — гость, 200 — аккаунт), `openAcct` (слияние гостя один раз на аккаунт и браузер), `logout`, `toGuestMode(snap, notice)`, страницы по hash (`#reminders`, `#wifi`, `#agent`), `?gerr=`, `?join=` (`joinStore`, `joinTry`, ключ `pj`). Вызывает `init*` и `boot()`.
@@ -83,8 +83,8 @@ PWA «Personal Helper»: публичное мультипользователь
 - Журнал: до трёх строк (дата, что изменено, файлы; «не проверялось», если важно после деплоя), хранятся последние 5, остальное — в `git log`. Непроверенное — в `notes/CHECKLIST.md`.
 
 ## Журнал (последние 5; новые записи в конец)
-- 2026-10-15: подтверждены ручной вызов cron, запасной после него и ключи `cron:hb`, `cron:bk`; в пункте остались рассылка на нескольких аккаунтах и скорость `rebuild`: `notes/CHECKLIST.md`, `notes/VERIFIED.md`.
 - 2026-12-23: пуши напоминаний (`api/_push.js`, `api/push.js`, `js/push.js`, `sw.js`, `cron.js`, `_reindex.js`); Telegram без изменений. На боевом сайте и телефоне не проверялось.
 - 2026-12-23: в `catch` `api/` (`data`, `custom`, `recurring`, `reminders`, `cron`, `telegram`) в журнал идут имя и сообщение ошибки, не объект; часть пунктов чек-листа проверена и перенесена в `notes/VERIFIED.md`.
 - 2026-12-23: добавлен `scripts/check-prod.mjs` (проверка боевого сайта без входа), адрес сайта записан в `notes/DEPLOY.md`; чек-лист разложен по тому, что нужно для проверки.
 - 2026-12-23: соединение по ссылке только после согласия; записи удалённого аккаунта по старой cookie отклоняются (`api/`, `js/main.js`, `tests/`). `smoke-pair.mjs` не запускался, на боевом сайте не проверялось.
+- 2026-12-23: выход очищает данные в браузере, в настройках «Выйти на всех устройствах», кнопка «Соединить» и вопрос после приветствия (`api/`, `js/`, `tests/`). `smoke-session.mjs` не запускался, на боевом сайте не проверялось.

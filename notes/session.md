@@ -6,7 +6,7 @@
 - Не читаются и удалены из Vercel (по словам владельца, 2026-10-13): `AUTH_USER`, `AUTH_HASH`, `WIFI_*`.
 
 ## Cookie и лимиты
-- `cb_session`: id аккаунта (32 hex) и срок, подпись HMAC только от `SESSION_SECRET` (≥32 символов); `HttpOnly; Secure; SameSite=Strict`, 30 дней, продлевается `renewCookie` (`api/_lib.js`, вызывается из `GET /api/data`). Смена `SESSION_VERSION` разлогинивает все устройства.
+- `cb_session`: id аккаунта (32 hex) и срок, подпись HMAC только от `SESSION_SECRET` (≥32 символов); `HttpOnly; Secure; SameSite=Strict`, 30 дней, продлевается `renewCookie` (`api/_lib.js`, вызывается из `GET /api/data`). Смена `SESSION_VERSION` разлогинивает все устройства всех пользователей; один аккаунт — «Выйти на всех устройствах» (`notes/account.md`). Подписи мало: запросы с данными проверяют аккаунт (`liveAcc`).
 - Всего аккаунтов `MAX_USERS` (по умолчанию 500, счётчик `users`). Возвраты от Google: 20 в час с адреса (`rl:g:ip:<хеш>`). Привязка Telegram: 5 новых ссылок за 10 минут на аккаунт (`rl:tgl:<id>`). Соединение: 5 новых ссылок (`rl:pl:<id>`) и 10 попыток (`rl:pj:<id>`) за 10 минут. Счётчики `rl:*` временные и в копию не идут.
 
 ## Привязка Telegram (ключи; поведение — `notes/reminders.md`)

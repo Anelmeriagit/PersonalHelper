@@ -368,10 +368,8 @@ export function unclaimShr(shr, fails, side) {
 // → null (shared, но пары нет) | { sh, tz, nows(), mut(fn), out(r) }. mut(fn) для общей вызывает fn(shr, me, other), для личной fn(rem).
 // out(r) — тело ответа: то же, что GET /api/reminders. tz — пояс аккаунта; nows() — настенное время тех, кого касается запись: у личной один аккаунт (первый элемент — свой),
 // у общей оба (свой, партнёра). Пояс читается один раз здесь (+1 команда acc:<id>) и дальше передаётся в mut и out.
-export async function target(uid, shared) {
-  const acc = await getAcc(uid);
-  if (!acc) return { gone: true }; // аккаунт удалён, а cookie ещё жива: вызывающий отвечает 401
-  const tz = tzOf(acc);
+export async function target(uid, shared, acc) {
+  const tz = tzOf(acc || await getAcc(uid));
   if (!shared) return { sh: false, tz, nows: () => [nowIn(tz)], mut: (fn) => mutateRem(uid, (s) => fn(s), { tz }), out: (r) => pubRem(uid, r.rem, { tz }) };
   const pr = await partnerAcc(uid);
   if (!pr) return null;

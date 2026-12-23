@@ -213,7 +213,7 @@ test('резервная копия: wfs — известный вид (hash)', 
   assert.equal(backup.KNOWN.get('wfs'), 'hash');
 });
 
-test('расход команд GET /api/wifi: без связи 2, со связью 4', async () => {
+test('расход команд GET /api/wifi: без связи 3, со связью 5', async () => {
   const a = await signUp('anna'), b = await signUp('boris');
   await put(a, 1);
   __cmdLog(true);
@@ -223,6 +223,6 @@ test('расход команд GET /api/wifi: без связи 2, со свя�
   __cmdLog(true);
   await w(a, 'GET');
   const paired = __cmdLog().length;
-  assert.equal(alone, 2, 'без связи: ' + alone);
-  assert.equal(paired, 4, 'со связью: ' + paired);
+  assert.equal(alone, 3, 'без связи: ' + alone);
+  assert.equal(paired, 5, 'со связью: ' + paired);
 });
