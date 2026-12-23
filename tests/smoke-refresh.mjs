@@ -128,7 +128,7 @@ export async function refresh({ stand, browser, fail }) {
         // 5. сохранение: пауза перед записью 1,8 с; при уходе со вкладки правка уходит сразу
         {
           const t0 = stand.apiCalls.length;
-          const page = await openPage('2026-10-15T09:00:00Z', '');
+          const page = await openPage(new Date().toISOString(), '');
           await page.waitForSelector('#bCur .col', { timeout: 5000 });
           const edit = async () => {
             await page.click('#editBtn');

@@ -184,6 +184,7 @@ export async function pair({ stand, browser, fail }) {
         await home('/?join=' + TOKEN);
         await dlgText();
         await page.click('#dlgNo');
+        await page.waitForFunction(() => localStorage.getItem('pj') === null, null, { timeout: 5000 }).catch(() => {});
         check(count('pair-join') === n0 && (await page.evaluate(() => localStorage.getItem('pj'))) === null, 'отказ: запрос не уходит, токен выброшен');
         await home('/?x=1&join=' + TOKEN + '#wifi');
         await accept();

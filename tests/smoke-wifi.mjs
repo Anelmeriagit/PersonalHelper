@@ -216,7 +216,9 @@ export async function wifi({ stand, browser, fail }) {
           return r.fallback();
         });
         await page.goto(stand.url + '/?join=AAAAAAAAAAAAAAAAAAAAAA#wifi', { waitUntil: 'load', timeout: 15000 });
-        await page.waitForSelector('#dlg[open]', { timeout: 5000 });
+        await page.waitForSelector('#dlg[open]', { timeout: 8000 });
+        await page.click('#dlg .done'); // согласие на соединение
+        await page.waitForFunction(() => { const d = document.getElementById('dlg'); return d.open && /соединён/.test(document.getElementById('dlgMsg').textContent); }, null, { timeout: 5000 });
         await waitCards(1);
         check(/соединён/.test(await text('#dlgMsg')) && !(await page.locator('#wfDlg').evaluate((d) => d.open)), 'после соединения сначала сообщение, окна выбора ещё нет');
         await page.click('#dlg .done');

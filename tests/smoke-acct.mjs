@@ -127,7 +127,7 @@ export async function acct({ stand, browser, fail }) {
           const rows = [...document.querySelectorAll('#acctDlg .ar')].map((e) => e.getBoundingClientRect().top);
           return { rows, dz: q('.dz').top, nm: q('#acName'), btn: q('[data-a=rename]'), lab: q('.al'), dlg: document.getElementById('acctDlg').getBoundingClientRect(), sw: document.getElementById('acctDlg').scrollWidth, cw: document.getElementById('acctDlg').clientWidth, bc: getComputedStyle(document.querySelector('#acctDlg .dz')).borderTopColor, ih: innerHeight, iw: innerWidth };
         });
-        check(ys.rows.length === 6 && ys.rows.every((y, i, a) => i === 0 || y > a[i - 1]) && ys.dz > ys.rows[5], 'порядок: имя, пояс, Email, ID, Telegram, соединить, удаление');
+        check(ys.rows.length === 7 && ys.rows.every((y, i, a) => i === 0 || y > a[i - 1]) && ys.dz > ys.rows[6], 'порядок: имя, пояс, Email, ID, Telegram, соединить, безопасность, удаление');
         check(ys.nm.top > ys.lab.top && ys.btn.left > ys.nm.right, 'имя под подписью, кнопка «Изменить» правее имени');
         check(Math.abs(ys.dlg.left + ys.dlg.width / 2 - ys.iw / 2) <= 2 && ys.dlg.left >= 0 && ys.dlg.right <= ys.iw, 'окно по центру по горизонтали и в экране');
         check(ys.dlg.height >= ys.ih - 1 || Math.abs(ys.dlg.top + ys.dlg.height / 2 - ys.ih / 2) <= 2, 'окно по центру по вертикали (или на всю высоту)');

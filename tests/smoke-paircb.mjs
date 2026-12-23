@@ -110,6 +110,8 @@ export async function paircb({ stand, browser, fail }) {
         // ---------- соединение по ссылке: колонка партнёра появляется сразу ----------
         await page.goto(stand.url + '/?join=' + TOKEN, { waitUntil: 'load', timeout: 15000 });
         await page.waitForSelector('#dlg[open]', { timeout: 8000 });
+        await page.click('#dlg .done'); // согласие на соединение
+        await page.waitForFunction(() => { const d = document.getElementById('dlg'); return d.open && /соединён/.test(document.getElementById('dlgMsg').textContent); }, null, { timeout: 5000 });
         check(/соединён с аккаунтом Борис/.test(await page.locator('#dlgMsg').innerText()), 'сообщение о соединении');
         await page.waitForSelector('#bCur .pair', { timeout: 5000 });
         check((await page.locator('#bCur .pn').nth(1).innerText()) === 'Борис', 'после соединения в кэшбэке имя партнёра');
