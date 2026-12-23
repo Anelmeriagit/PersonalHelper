@@ -4,7 +4,8 @@ import {$,ls,lset,ldel,nrm} from './util.js';
 import {S,api,net,onAuthFail,fresh} from './api.js';
 import {dlgConfirm,dlgAlert} from './dialogs.js';
 import {hasUnsaved,initCashback,setStatus,stopSave,onVisible as cbVisible,onPage as cbPage,onHidden as cbHidden,discardAll,startSession,finishBoot,toGuest,cbSnapshot,cbNote,pairChanged,nameChanged,cbTz} from './cashback/index.js';
-import {initReminders,remLoad,remPair} from './reminders/index.js';
+import {initReminders,remLoad,remPair,remWarnSync} from './reminders/index.js';
+import {initPush,pushClear,pushForget} from './push.js';
 import {initWifi,wifiLoad,wifiClear,wifiForget,wifiSnapshot,wifiChoose} from './wifi.js';
 import {initAgent,agClear,agLeave,agVisible,agOnPage,agSnapshot,agPending,agTz} from './agent/index.js';
 import {initTheme} from './theme-switch.js';
@@ -71,7 +72,7 @@ function openAcct(j){S.acct=true;accSetName(j&&j.name);useTz(j&&j.tz);tzPaint();
 function openGuest(){S.acct=false;guestTzUse();return api('GET','/api/data').then(function(r){return r.json()}).then(function(j){openApp(j);joinTry()})}
 /* из аккаунта в гостя: выход, конец сессии (401), удаление аккаунта. snap — данные аккаунта, которые заменят гостевые: {cb, ag, wf}, каждая часть отдельно
    (cb — кэшбэк; ag — строки агента; wf — сеть Wi-Fi, null: у аккаунта сети нет, гостевая удаляется); часть без значения (null, у wf ещё и undefined) оставляет гостевые данные как были; snap=null — все остаются как были */
-function toGuestMode(snap,notice){var g=snap||{},from=curTz(),dev=deviceTz()||DEFAULT_TZ;S.acct=false;S.at={};wifiForget();agClear();tgClear();
+function toGuestMode(snap,notice){var g=snap||{},from=curTz(),dev=deviceTz()||DEFAULT_TZ;S.acct=false;S.at={};wifiForget();agClear();tgClear();pushClear();
   /* строки агента пришли по поясу аккаунта: в гостевой список они переходят по поясу устройства (`at` тот же) */
   if(g.ag)guestSetAg(g.ag,from,dev);else guestTzSync(dev);
   useTz(dev);tzPaint();tzHintCheck(null);
@@ -88,7 +89,7 @@ function logout(){(hasUnsaved()?dlgConfirm('Есть несохранённые 
   Promise.all([fetchJ('/api/data'),fetchJ('/api/agent'),fetchJ('/api/wifi')]).then(function(a){
     var d=a[0],w=a[2],snap={cb:d&&d.data?{months:d.data.months,custom:d.data.custom}:null,ag:pend||(a[1]&&a[1].rows)||null,wf:w?(w.configured?w:null):undefined};
     function leave(){toGuestMode(snap)}
-    api('POST','/api/auth',{action:'logout'}).then(leave,leave)})})}
+    pushForget().then(function(){return api('POST','/api/auth',{action:'logout'})}).then(leave,leave)})})}
 /* один GET раздела: разобранный ответ или null, если не вышло */
 function fetchJ(u){return api('GET',u).then(function(r){return r.ok?r.json():null}).catch(function(){return null})}
 
@@ -141,7 +142,7 @@ function joinTry(){var t=joinToken();if(!t){ldel(PJ);return}
   }).catch(function(){whenFree(function(){dlgAlert('Нет связи с сервером. Откройте ссылку ещё раз.')})})}
 
 onAuthFail(function(){if(S.acct)toGuestMode({cb:cbSnapshot(),ag:agSnapshot(),wf:wifiSnapshot()},GUEST_END)});
-initCashback();initReminders();initWifi();initAgent();initTheme();initTg(remLoad);initWelcome();
+initCashback();initReminders();initWifi();initAgent();initTheme();initTg(remLoad);initPush(remWarnSync);initWelcome();
 initAccount({logout:logout,tg:function(){if(S.page==='rem')remLoad()},gone:function(){discardAll();toGuestMode(null);dlgAlert('Аккаунт удалён.')},pair:function(){pairChanged(false);remPair()},name:nameChanged,tz:function(tz,set,quiet){if(quiet)tzApply(tz);else tzChanged(tz)}});
 initTzHint(function(tz){tzApply(tz)});
 joinStore();

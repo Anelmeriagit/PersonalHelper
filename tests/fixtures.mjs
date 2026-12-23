@@ -67,6 +67,7 @@ export const routes = {
     if (a === 'rename') return { name: String(body.name || '') };
     return { ok: true };
   },
+  'GET /api/push': () => ({ key: '', endpoints: [] }),
   'GET /api/tglink': () => ({ linked: false }),
   'POST /api/tglink': () => ({ url: 'https://t.me/TestBot?start=AAAAAAAAAAAAAAAAAAAAAA', ttl: 600 }),
   'DELETE /api/tglink': () => ({ linked: false }),

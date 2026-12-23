@@ -21,6 +21,7 @@ import crypto from 'node:crypto';
 import { key, cmd, setNx, del, take, getDoc, putDoc } from './_db.js';
 import { dueDrop, pairMember } from './_due.js';
 import { cleanTz, tzOf } from './_tz.js';
+import { dropPush } from './_push.js';
 
 export const ID_RE = /^[0-9a-f]{32}$/;
 
@@ -96,6 +97,7 @@ export async function deleteAccount(id) {
   const acc = await getAcc(id);
   if (!acc) return false;
   await unlinkTelegram(id);
+  await dropPush(id);
   await unpair(id);
   await dueDrop(id); // индекс cron (dueq, _due.js)
   await del(key('doc', id), key('rem', id), key('agent', id), key('wifi', id), key('bot', id), key('rl', 'tgl', id), key('rl', 'pj', id), key('rl', 'pl', id), key('cnp', id));
