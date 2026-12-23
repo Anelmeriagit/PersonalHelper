@@ -38,7 +38,7 @@ PWA «Personal Helper»: публичное мультипользователь
 
 ## Карта файлов
 **Корень:** `index.html`, `style.css`, `theme.js` (тема без мигания), `sw.js` (пуши и уведомления, ничего не кеширует), `manifest.webmanifest`, `vercel.json`, `.vercelignore` (заметки, `tests/`, `scripts/` не раздавать и не деплоить), `.gitignore` (в том числе `*.zip`, `*.patch`, `exports/`).
-**Служебное:** `tests/` (одна папка; `notes/tests.md`), `scripts/` (`restore-backup.mjs`, `fill-dueq.mjs` — заполнение и перестройка `dueq`, `gen-vapid.mjs` — разовые ключи пушей, `export-shops.mjs` — выгрузка новых магазинов из псевдонимов бота в `exports/`, `_cli.mjs`), `notes/`.
+**Служебное:** `tests/` (одна папка; `notes/tests.md`), `scripts/` (`restore-backup.mjs`, `fill-dueq.mjs` — заполнение и перестройка `dueq`, `gen-vapid.mjs` — разовые ключи пушей, `export-shops.mjs` — выгрузка новых магазинов из псевдонимов бота в `exports/`, `check-prod.mjs` — проверка боевого сайта после деплоя без входа, `_cli.mjs`), `notes/`.
 
 **api/:**
 - `_db.js` (Redis REST, CAS, замок), `_acc.js` (аккаунты, Google `googleAccount`, лимиты, `setTz`, связь пар: `partnerOf`, `partnerAcc`, `createPairToken`, `joinPair`, `unpair`), `_lib.js` (`clean`, `curMonth`, `monthWindow`, `readDoc/loadDoc/writeDoc`, `readRec/writeRec/dropRec`, сессия), `_tz.js` (пояса без Redis), `_rem.js` (личные и общие напоминания: `mutateRem`, `mutateShr`, `planRem`, `planShr`, `nextDueRem`, `nextDueShr`, `whenErr`), `_due.js` (индекс `dueq`), `_push.js` (пуши: подписки, VAPID, шифрование), `_reindex.js` (`rebuildDue`, `reindexAccount`), `_bot.js`, `_shops.js`, `_qr.js`, `_backup.js` (копия Redis: обход, AES-256-GCM по `BACKUP_KEY`, Blob, ротация 7, `KNOWN`/`TEMP`, команды восстановления).
@@ -83,8 +83,8 @@ PWA «Personal Helper»: публичное мультипользователь
 - Журнал: до трёх строк (дата, что изменено, файлы; «не проверялось», если важно после деплоя), хранятся последние 5, остальное — в `git log`. Непроверенное — в `notes/CHECKLIST.md`.
 
 ## Журнал (последние 5; новые записи в конец)
-- 2026-10-15: подтверждён QStash (одно расписание, 200 ночью); добавлен пункт «Сменить `CRON_SECRET`» (значение попало в скриншот): `notes/CHECKLIST.md`, `notes/VERIFIED.md`.
 - 2026-10-15: подтверждено запасное задание cron-job.org (`skipped:"primary alive"`); в пункте «Расписания и cron» остался лимит 48 запусков в сутки: `notes/CHECKLIST.md`, `notes/VERIFIED.md`.
 - 2026-10-15: подтверждены ручной вызов cron, запасной после него и ключи `cron:hb`, `cron:bk`; в пункте остались рассылка на нескольких аккаунтах и скорость `rebuild`: `notes/CHECKLIST.md`, `notes/VERIFIED.md`.
 - 2026-12-23: пуши напоминаний (`api/_push.js`, `api/push.js`, `js/push.js`, `sw.js`, `cron.js`, `_reindex.js`); Telegram без изменений. На боевом сайте и телефоне не проверялось.
 - 2026-12-23: в `catch` `api/` (`data`, `custom`, `recurring`, `reminders`, `cron`, `telegram`) в журнал идут имя и сообщение ошибки, не объект; часть пунктов чек-листа проверена и перенесена в `notes/VERIFIED.md`.
+- 2026-12-23: добавлен `scripts/check-prod.mjs` (проверка боевого сайта без входа), адрес сайта записан в `notes/DEPLOY.md`; чек-лист разложен по тому, что нужно для проверки.

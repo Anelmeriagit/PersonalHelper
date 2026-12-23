@@ -2,12 +2,15 @@
 
 Названия пунктов консолей Vercel, Google, Upstash и cron-job.org написаны по памяти и могут отличаться; что не проверено, записано в `notes/CHECKLIST.md`. Значения секретов только в окне PowerShell и в полях сервисов, в файлы не писать. Переменные окружения — таблица в `notes/CHECKLIST.md`; `$secret` в служебных вызовах задавать заново в каждом окне.
 
+Боевой сайт: `https://yourpersonalhelper.vercel.app` (подставлять вместо `<домен>`).
+
 ## 1. Обычная выкладка
 1. Распаковать присланный архив поверх репозитория. Удаления архив не передаёт: перечисленные в ответе файлы удалить в папке репозитория (GitHub Desktop покажет их как удалённые).
 2. Коммиты и деплой владелец делает через GitHub Desktop: во вкладке Changes просмотреть список файлов (нет ли лишнего, особенно с секретами), написать сообщение «<что сделано>» → Commit to main → Push origin. Деплой на Vercel пойдёт сам; после него `Ctrl+F5` на сайте. Команды `git add/commit/push` ему не предлагать.
 3. Vercel → Functions: 11 функций (лимит Hobby 12); файлы `api/_*.js` в счёт не идут. Vercel → Settings → Cron Jobs: один вызов `/api/cron?role=backup&rebuild=1`, `0 15 * * *`.
 4. Сухой прогон cron: `curl.exe -H "Authorization: Bearer $secret" "https://<домен>/api/cron?dry=1"` → `"dry":true`, `errors` 0, `left` 0 (`would_send` 0, если слать нечего; `accounts` — аккаунты из индекса `dueq`, которым пора, а не все привязанные).
 5. Перед выкладкой по желанию на настоящем Redis: `$env:KV_REST_API_URL='...'; $env:KV_REST_API_TOKEN='...'; node tests/live-redis.mjs` (и `tests/live-blob.mjs`, переменные в заголовках файлов); пишет только ключи `selftest<время>:` и удаляет их.
+6. Проверка сайта без входа и секретов (после деплоя, из ветки `main`): `node scripts/check-prod.mjs` → `не прошло: 0` (файлы сайта совпадают с папкой, заметки, тесты и скрипты отдают 404, API без входа 401).
 
 ## 2. Первичная настройка (новый проект Vercel или новая база)
 1. Переменные в Vercel (Settings → Environment Variables, Production): Redis (`KV_REST_API_URL`, `KV_REST_API_TOKEN`), `DB_PREFIX`, `SESSION_SECRET`, `TELEGRAM_BOT_TOKEN`, `CRON_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `BACKUP_KEY`; `BLOB_READ_WRITE_TOKEN` появляется при подключении Blob. После добавления или смены переменной нужен Redeploy (Deployments → ⋯ → Redeploy).
