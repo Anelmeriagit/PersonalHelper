@@ -11,7 +11,7 @@ export default async function handler(req, res) {
     const { rem } = await readRem(id);
     return res.status(200).json(await pubRem(id, rem));
   } catch (e) {
-    console.error(e);
+    console.error('reminders', e && e.name, e && e.message);
     return res.status(500).json({ error: 'storage' });
   }
 }

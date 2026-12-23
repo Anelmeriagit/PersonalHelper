@@ -60,7 +60,7 @@ export default async function handler(req, res) {
     }
     return res.status(405).end();
   } catch (e) {
-    console.error(e);
+    console.error('data', e && e.name, e && e.message);
     return res.status(500).json({ error: 'storage' });
   }
 }

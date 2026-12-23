@@ -37,7 +37,7 @@ async function onBind(m, token) {
   if (!TOKEN_RE.test(token)) return say('Ссылка недействительна.' + NEW_LINK);
   let r;
   try { r = await bindTelegram(token, m.from, m.chat.id); }
-  catch (e) { console.error(e); return say('Что-то пошло не так. Попробуйте ещё раз чуть позже.'); }
+  catch (e) { console.error('telegram', e && e.name, e && e.message); return say('Что-то пошло не так. Попробуйте ещё раз чуть позже.'); }
   if (r.error === 'busy') return say('Этот Telegram уже привязан к другому аккаунту. Отвяжите его там на сайте или откройте ссылку из другого Telegram.' + NEW_LINK);
   if (r.error) return say('Ссылка недействительна или устарела (она живёт 10 минут).' + NEW_LINK);
   try { await reindexAccount(r.id); } catch (e) { console.error('dueq reindex failed', e && e.message); } // напоминания, ждавшие привязки, попадают в индекс cron (сбой не отменяет привязку: суточная перестройка исправит)
@@ -63,7 +63,7 @@ async function onMessage(m) {
     let texts;
     try { const v = await loadView(uid); texts = cashbackTexts(v.doc, v.mo, v.pr); }
     catch (e) {
-      console.error(e);
+      console.error('telegram', e && e.name, e && e.message);
       return tg('sendMessage', { chat_id: m.chat.id, text: NO_DATA });
     }
     for (const t of texts) for (const part of chunkText(t)) await tg('sendMessage', { chat_id: m.chat.id, text: part });
@@ -75,7 +75,7 @@ async function onMessage(m) {
   let doc, pr, mo;
   try { ({ doc, pr, mo } = await loadView(uid)); }
   catch (e) {
-    console.error(e);
+    console.error('telegram', e && e.name, e && e.message);
     return tg('sendMessage', { chat_id: m.chat.id, text: NO_DATA });
   }
   let r, id = null, ch = null;
@@ -88,7 +88,7 @@ async function onMessage(m) {
       id = await mutateBot(uid, (st) => pendingPut(st, text.slice(0, 100), Date.now(), ch ? { l: ch.list, f: ch.f, m: null } : { m: null }));
     }
   } catch (e) {
-    console.error(e);
+    console.error('telegram', e && e.name, e && e.message);
     id = null;
     if (!r) r = resolveShop(text, doc.custom, {});
   }
@@ -125,7 +125,7 @@ async function onShopCb(cq, uid) {
   let doc, pr, mo;
   try { ({ doc, pr, mo } = await loadView(uid)); }
   catch (e) {
-    console.error(e);
+    console.error('telegram', e && e.name, e && e.message);
     return ans({ text: NO_DATA, show_alert: true });
   }
   const r = resolveShop(pd.q, doc.custom, state.alias);
@@ -188,7 +188,7 @@ export default async function handler(req, res) {
     if (u && u.callback_query) await onCallback(u.callback_query);
     else if (u && u.message) await onMessage(u.message);
   } catch (e) {
-    console.error(e);
+    console.error('telegram', e && e.name, e && e.message);
     // Пользователь не должен остаться без ответа: кнопка не «зависает», команда не молчит.
     try {
       const cq = u && u.callback_query, m = u && u.message;

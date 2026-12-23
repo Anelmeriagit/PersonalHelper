@@ -96,7 +96,7 @@ export default async function handler(req, res) {
     if (r.err) return res.status(400).json({ error: r.err });
     return out(r);
   } catch (e) {
-    console.error(e);
+    console.error('custom', e && e.name, e && e.message);
     return res.status(500).json({ error: 'storage' });
   }
 }

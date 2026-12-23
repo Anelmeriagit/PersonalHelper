@@ -267,7 +267,7 @@ export default async function handler(req, res) {
       if (token) await unlock(lk, token).catch((e) => console.error('unlock failed', e && e.message));
     }
   } catch (e) {
-    console.error(e);
+    console.error('cron', e && e.name, e && e.message);
     return res.status(500).json({ error: 'failed', message: e.message });
   }
 }
