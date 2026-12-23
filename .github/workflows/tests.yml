@@ -6,7 +6,9 @@ name: tests
 on:
   push:
     branches: [main]
+    paths-ignore: ['**.md'] # правки только заметок проверять нечем
   pull_request:
+    paths-ignore: ['**.md']
 
 permissions:
   contents: read
@@ -36,5 +38,5 @@ jobs:
       - run: npm ci
       # Playwright в package.json не добавляется: нужен только здесь
       - run: npm i --no-save playwright@1
-      - run: npx playwright install --with-deps chromium
-      - run: node tests/smoke.mjs
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: node tests/smoke.mjs --jobs=4
